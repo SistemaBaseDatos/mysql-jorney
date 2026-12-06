@@ -10,7 +10,7 @@
 <table><thead><tr><th>Nombre</th><th>Aprobadas</th><th>Nota %</th><th>Intentos</th><th>Última actividad</th></tr></thead><tbody id="tb"></tbody></table>
 </div>
 <script>
-const T=12,$=s=>document.querySelector(s),esc=s=>s.replace(/[&<>]/g,c=>'&#'+c.charCodeAt()+';');let D={};
+const T=17,$=s=>document.querySelector(s),esc=s=>s.replace(/[&<>]/g,c=>'&#'+c.charCodeAt()+';');let D={};
 const call=(p,o={})=>fetch(p,{...o,headers:{'x-key':$('#k').value,'content-type':'application/json'}}).then(r=>{if(!r.ok)throw 0;return r.json()});
 const rows=()=>D[$('#gn').value]||[],pct=x=>Math.round(Object.keys(x.r).length/T*100);
 async function load(){try{D=await call('/api/t/results')}catch(e){alert('Clave incorrecta o sin conexión');return}

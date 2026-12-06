@@ -15,7 +15,7 @@ h1,h2,h3,button,nav,.lbl{font-family:"Trebuchet MS","Segoe UI",system-ui,sans-se
 nav{background:var(--pn);border-right:1px solid var(--bd);padding:18px 14px}
 nav h1{font-size:18px;margin:0 0 2px;color:var(--ac)}
 .sub{font-size:12px;color:var(--mu);margin-bottom:16px}
-nav h3{font-size:13px;margin:16px 0 6px;color:var(--mu);font-weight:600}
+nav details{border-top:1px solid var(--bd)}nav summary{display:flex;justify-content:space-between;cursor:pointer;padding:9px 6px;color:var(--mu);font:600 13px "Trebuchet MS",system-ui,sans-serif}nav summary span{font-weight:400}
 nav button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--tx);padding:7px 9px;border-radius:7px;font-size:14px;cursor:pointer}
 nav button:hover{background:var(--ab)}
 nav button.on{background:var(--ab);color:var(--ac);font-weight:700}
@@ -97,25 +97,70 @@ if(m=u.match(R('^use '+I+'$'))){if(!S.dbs[m[1]])return er(1049,'42000',`Unknown 
 if(/^show tables$/i.test(u)){if(!S.cur)return nodb();const t=Object.keys(S.dbs[S.cur]).sort();return ok(t.length?tbl(['Tables_in_'+S.cur],t.map(x=>[x])):'Empty set (0.00 sec)')}
 if(m=u.match(R('^create table( if not exists)? '+I+' ?\\((.*)\\)[^)]*$'))){if(!S.cur)return nodb();const n=m[2],db=S.dbs[S.cur];
 if(db[n])return m[1]?ok(W):er(1050,'42S01',`Table '${n}' already exists`);
-const t=parse(m[3]);if('e' in t)return t.e||syn(st);for(const f of t.cols.fk){const rt=f.t===n?t.cols:db[f.t];if(!t.cols.some(x=>x.n===f.c))return er(1072,'42000',`Key column '${f.c}' doesn't exist in table`);if(!rt)return er(1824,'HY000',`Failed to open the referenced table '${f.t}'`);if(!rt.some(x=>x.n===f.r))return er(1822,'HY000',`Failed to add the foreign key constraint. Missing index for constraint '${n}_ibfk_1' in the referenced table '${f.t}'`)}db[n]=t.cols;return ok('Query OK, 0 rows affected (0.03 sec)')}
+const t=parse(m[3]);if('e' in t)return t.e||syn(st);for(const f of t.cols.fk){const rt=f.t===n?t.cols:db[f.t];if(!t.cols.some(x=>x.n===f.c))return er(1072,'42000',`Key column '${f.c}' doesn't exist in table`);if(!rt)return er(1824,'HY000',`Failed to open the referenced table '${f.t}'`);if(!rt.some(x=>x.n===f.r))return er(1822,'HY000',`Failed to add the foreign key constraint. Missing index for constraint '${n}_ibfk_1' in the referenced table '${f.t}'`)}t.cols.rows=[];db[n]=t.cols;return ok('Query OK, 0 rows affected (0.03 sec)')}
 if(m=u.match(R('^(?:describe|desc) '+I+'$'))){if(!S.cur)return nodb();const c=S.dbs[S.cur][m[1]];
 if(!c)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
 return ok(tbl(['Field','Type','Null','Key','Default','Extra'],c.map(x=>[x.n,x.t,x.pk||x.nn?'NO':'YES',x.pk?'PRI':x.uq?'UNI':'',x.df==null?'NULL':x.df.replace(/'/g,''),x.ai?'auto_increment':''])))}
 if(m=u.match(R('^drop table( if exists)? '+I+'$'))){if(!S.cur)return nodb();const db=S.dbs[S.cur];
 if(!db[m[2]])return m[1]?ok(W):er(1051,'42S02',`Unknown table '${S.cur}.${m[2]}'`);for(const k in db)if(k!==m[2]&&(db[k].fk||[]).some(f=>f.t===m[2]))return er(3730,'HY000',`Cannot drop table '${m[2]}' referenced by a foreign key constraint '${k}_ibfk_1' on table '${k}'.`);delete db[m[2]];return ok('Query OK, 0 rows affected (0.01 sec)')}
+if(m=u.match(/^insert into `?(\w+)`? ?(?:\(([^)]*)\))? ?values ?(.*)$/i)){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]];
+if(!t)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
+const nm=m[2]?m[2].split(',').map(s=>s.replace(/[` ]/g,'')):t.map(c=>c.n),bad=nm.find(n=>!t.some(c=>c.n===n));
+if(bad)return er(1054,'42S22',`Unknown column '${bad}' in 'field list'`);
+const V=tup(m[3]);if(!V)return syn(st);const add=[],all=()=>t.rows.concat(add);
+for(const v of V){if(v.length!==nm.length)return er(1136,'21S01',`Column count doesn't match value count at row ${add.length+1}`);
+const r={},row=add.length+1;
+for(const c of t){const k=nm.indexOf(c.n);let x=k<0?undefined:lit(v[k]);
+if(k>=0&&x===undefined)return syn(st);
+if(c.ai&&(x==null||x===0))x=Math.max(0,...all().map(y=>y[c.n]))+1;
+else if(x===undefined)x=c.df==null?null:(lit(c.df)??null);
+if(x===null&&(c.nn||c.pk))return k<0?er(1364,'HY000',`Field '${c.n}' doesn't have a default value`):er(1048,'23000',`Column '${c.n}' cannot be null`);
+if(x!==null){if(/int$/.test(c.t)&&typeof x==='string')return er(1366,'HY000',`Incorrect integer value: '${x}' for column '${c.n}' at row ${row}`);
+const vm=c.t.match(/^varchar\((\d+)\)/);if(vm&&String(x).length>+vm[1])return er(1406,'22001',`Data too long for column '${c.n}' at row ${row}`)}
+r[c.n]=x}
+const pks=t.filter(c=>c.pk);
+if(pks.length&&all().some(y=>pks.every(c=>y[c.n]===r[c.n])))return er(1062,'23000',`Duplicate entry '${pks.map(c=>r[c.n]).join('-')}' for key '${m[1]}.PRIMARY'`);
+for(const c of t)if(c.uq&&!c.pk&&r[c.n]!==null&&all().some(y=>y[c.n]===r[c.n]))return er(1062,'23000',`Duplicate entry '${r[c.n]}' for key '${m[1]}.${c.n}'`);
+for(const f of t.fk||[]){const rt=f.t===m[1]?t:S.dbs[S.cur][f.t];if(r[f.c]!==null&&!(rt&&rt.rows.some(y=>y[f.r]===r[f.c])))return er(1452,'23000',`Cannot add or update a child row: a foreign key constraint fails (${S.cur}.${m[1]}, CONSTRAINT ${m[1]}_ibfk_1 FOREIGN KEY (${f.c}) REFERENCES ${f.t} (${f.r}))`)}
+add.push(r)}
+t.rows.push(...add);return ok(`Query OK, ${add.length} row${add.length==1?'':'s'} affected (0.01 sec)`+(add.length>1?`\nRecords: ${add.length}  Duplicates: 0  Warnings: 0`:''))}
+if(m=u.match(/^select (.+?) from `?(\w+)`?(?: where (.+?))?(?: order by `?(\w+)`?( asc| desc)?)?(?: limit (\d+))?$/i)){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[2]];
+if(!t)return er(1146,'42S02',`Table '${S.cur}.${m[2]}' doesn't exist`);
+const has=n=>t.some(c=>c.n===n);let rows=t.rows.slice(),hd=[],cn=null,cnt=0;
+for(const it of m[1].split(',').map(s=>s.trim())){let a;
+if(it==='*')t.forEach(c=>hd.push([c.n,c.n]));
+else if(a=it.match(/^count\(\*\)(?: as `?(\w+)`?)?$/i)){cn=a[1]||'COUNT(*)';cnt++}
+else if(a=it.match(/^`?(\w+)`?(?: as `?(\w+)`?)?$/i)){if(!has(a[1]))return er(1054,'42S22',`Unknown column '${a[1]}' in 'field list'`);hd.push([a[1],a[2]||a[1]])}
+else return syn(st)}
+if(cnt&&hd.length)return syn(st);
+if(m[3]){const W=m[3].split(/ or /i).map(g=>g.split(/ and /i).map(p=>{const q=p.trim().match(/^`?(\w+)`? *(is not null|is null|<>|!=|<=|>=|=|<|>|like) *(.*)$/i);return q&&{c:q[1],o:q[2].toLowerCase(),v:q[3]}}));
+for(const p of W.flat()){if(!p)return syn(st);if(!has(p.c))return er(1054,'42S22',`Unknown column '${p.c}' in 'where clause'`);if(!/null$/.test(p.o)&&lit(p.v)===undefined)return syn(st)}
+const ev=(p,r)=>{const a=r[p.c];if(p.o==='is null')return a===null;if(p.o==='is not null')return a!==null;if(a===null)return false;const b=lit(p.v);
+if(p.o==='like')return new RegExp('^'+String(b).replace(/[^\w%_ ]/g,'.').replace(/%/g,'.*').replace(/_/g,'.')+'$','i').test(String(a));
+const s=typeof a==='string'&&typeof b==='string',x=s?a.toLowerCase():a,y=s?b.toLowerCase():b;return{'=':x==y,'<>':x!=y,'!=':x!=y,'<':x<y,'>':x>y,'<=':x<=y,'>=':x>=y}[p.o]};
+rows=rows.filter(r=>W.some(g=>g.every(p=>ev(p,r))))}
+if(m[4]){if(!has(m[4]))return er(1054,'42S22',`Unknown column '${m[4]}' in 'order clause'`);const d=/desc/i.test(m[5]||'')?-1:1;rows.sort((p,q)=>{const a=p[m[4]],b=q[m[4]];return(a===b?0:a===null?-1:b===null?1:a<b?-1:1)*d})}
+if(m[6])rows=rows.slice(0,+m[6]);
+S.last={h:hd.map(x=>x[1]),n:rows.length,rows};
+if(cnt)return ok(tbl([cn],[[rows.length]]));
+return ok(rows.length?tbl(hd.map(x=>x[1]),rows.map(r=>hd.map(x=>r[x[0]]===null?'NULL':r[x[0]]))):'Empty set (0.00 sec)')}
 if(m=u.match(R('^rename table '+I+' to '+I+'$'))||u.match(R('^alter table '+I+' rename (?:to|as) '+I+'$'))){if(!S.cur)return nodb();const db=S.dbs[S.cur];
 if(!db[m[1]])return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);if(db[m[2]])return er(1050,'42S01',`Table '${m[2]}' already exists`);db[m[2]]=db[m[1]];delete db[m[1]];return ok('Query OK, 0 rows affected (0.02 sec)')}
 if(m=u.match(R('^alter table '+I+' (add|drop|modify)(?: column)? (.*)$'))){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]],a=m[2].toLowerCase(),x=m[3];
 if(!t)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
 const o2=ok('Query OK, 0 rows affected (0.05 sec)\nRecords: 0  Duplicates: 0  Warnings: 0');
-if(a==='drop'){const k=x.replace(/[` ]/g,''),i=t.findIndex(c=>c.n===k);if(i<0)return er(1091,'42000',`Can't DROP '${k}'; check that column/key exists`);if(t.length==1)return er(1090,'42000',`You can't delete all columns with ALTER TABLE; use DROP TABLE instead`);t.splice(i,1);return o2}
+if(a==='drop'){const k=x.replace(/[` ]/g,''),i=t.findIndex(c=>c.n===k);if(i<0)return er(1091,'42000',`Can't DROP '${k}'; check that column/key exists`);if(t.length==1)return er(1090,'42000',`You can't delete all columns with ALTER TABLE; use DROP TABLE instead`);t.splice(i,1);t.rows.forEach(r=>delete r[k]);return o2}
 const p=parse(x);if('e' in p||p.cols.length!=1)return p.e||syn(st);const c=p.cols[0],i=t.findIndex(y=>y.n===c.n);
-if(a==='add'){if(i>=0)return er(1060,'42S21',`Duplicate column name '${c.n}'`);t.push(c)}else{if(i<0)return er(1054,'42S22',`Unknown column '${c.n}' in 'table'`);if(t[i].pk)c.pk=1;t[i]=c}
+if(a==='add'){if(i>=0)return er(1060,'42S21',`Duplicate column name '${c.n}'`);t.push(c);t.rows.forEach(r=>r[c.n]=lit(c.df)??null)}else{if(i<0)return er(1054,'42S22',`Unknown column '${c.n}' in 'table'`);if(t[i].pk)c.pk=1;t[i]=c}
 return o2}
 return syn(st)}
+const lit=v=>/^null$/i.test(v)?null:/^'.*'$|^".*"$/s.test(v)?v.slice(1,-1).replace(/''/g,"'"):/^-?\d+(\.\d+)?$/.test(v)?+v:undefined;
+function tup(s){const o=[];let d=0,q=null,b='',r=null;for(const c of s){if(q){b+=c;if(c===q)q=null;continue}if(c==="'"||c==='"'){q=c;b+=c;continue}if(c==='('&&!d){d=1;r=[];b='';continue}if(c===')'&&d){r.push(b.trim());o.push(r);d=0;b='';continue}if(c===','&&d){r.push(b.trim());b='';continue}if(d)b+=c;else if(c.trim()&&c!==',')return null}return d||!o.length?null:o}
 function out(cls,t){const p=document.createElement('pre');p.className=cls;p.textContent=t;$('#con').appendChild(p);$('#con').scrollTop=1e9}
 function run(sql,quiet){for(const st of split(sql)){const r=ex(st);if(!quiet){out('c','mysql> '+st.replace(/\s+/g,' '));out(r.k,r.s)}}}
 const SB='create database biblioteca; use biblioteca;';
+const TB=SB+' create table libros(id int primary key auto_increment, titulo varchar(100) not null, anio int);';
+const LB=TB+" insert into libros(titulo,anio) values('Rayuela',1963),('Ficciones',1944),('Pedro Paramo',1955),('Cien anios de soledad',1967);";
 const L=[
 {g:'Bases de datos',t:'Crear una base de datos',setup:'',
 h:'Una <b>base de datos</b> es el contenedor donde viven las tablas. Se crea con <code>CREATE DATABASE nombre;</code>. Con <code>SHOW DATABASES;</code> ves todas las que existen en el servidor.',
@@ -179,8 +224,29 @@ h:'Una <b>clave foránea</b> conecta tablas: <code>FOREIGN KEY (columna) REFEREN
 k:'Creá <code>prestamos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>socio_id</code> (INT) y <code>libro_id</code> (INT), con claves foráneas hacia <code>socios(id)</code> y <code>libros(id)</code>. Después probá <code>DROP TABLE socios;</code> y mirá el error.',p:'Escribí las dos <code>FOREIGN KEY</code> dentro de los paréntesis, separadas por comas, después de las columnas.',
 c:()=>{const t=(S.dbs.biblioteca||{}).prestamos;if(!t)return 'No encuentro la tabla prestamos.';
 if(t.map(x=>x.n).join()!=='id,socio_id,libro_id')return 'Las columnas deben ser, en orden: id, socio_id, libro_id.';
-return (t.fk||[]).map(x=>x.c+'>'+x.t+'.'+x.r).sort().join()==='libro_id>libros.id,socio_id>socios.id'?'':'Faltan las claves foráneas: socio_id hacia socios(id) y libro_id hacia libros(id).'}}];
-function nav(){let g='',h='';L.forEach((l,i)=>{if(l.g!==g){g=l.g;h+=`<h3>${g}</h3>`}h+=`<button data-i="${i}" class="${i==cur?'on ':''}${done.has(i)?'dn':''}">${i+1}. ${l.t}</button>`});$('#nav').innerHTML=h}
+return (t.fk||[]).map(x=>x.c+'>'+x.t+'.'+x.r).sort().join()==='libro_id>libros.id,socio_id>socios.id'?'':'Faltan las claves foráneas: socio_id hacia socios(id) y libro_id hacia libros(id).'}},
+{g:'Insertar y consultar',t:'INSERT: agregar una fila',setup:TB,
+h:`<code>INSERT INTO tabla (col1, col2) VALUES (valor1, valor2);</code> agrega una fila. El texto va entre comillas simples y los números sin comillas. Las columnas AUTO_INCREMENT (como <code>id</code>) se completan solas. Existe la tabla <code>libros</code> con id, titulo y anio, todavía vacía.`,
+k:`Insertá el libro <code>Rayuela</code>, publicado en <code>1963</code>, indicando solo las columnas titulo y anio.`,p:`Después de VALUES van los dos valores entre paréntesis, en el mismo orden que las columnas. Verificá con <code>SELECT * FROM libros;</code>.`,
+c:()=>{const r=((S.dbs.biblioteca||{}).libros||{}).rows||[];return r.length!==1?'La tabla libros debe tener exactamente 1 fila.':String(r[0].titulo).toLowerCase()!=='rayuela'||r[0].anio!==1963?'La fila debe ser Rayuela, 1963.':''}},
+{g:'Insertar y consultar',t:'INSERT: varias filas',setup:TB+" insert into libros(titulo,anio) values('Rayuela',1963);",
+h:`Con un solo <code>INSERT</code> podés agregar varias filas separando cada grupo de valores con coma: <code>VALUES (...), (...), (...);</code>. Si una fila falla (un texto demasiado largo, un NULL en una columna NOT NULL), no se inserta ninguna. Ya hay un libro cargado.`,
+k:`Con un solo INSERT agregá estos tres: <code>Ficciones</code> (1944), <code>Pedro Paramo</code> (1955) y <code>Cien anios de soledad</code> (1967).`,p:`Tres grupos de paréntesis separados por comas. Probá también insertar un titulo NULL para ver el error 1048.`,
+c:()=>{const r=((S.dbs.biblioteca||{}).libros||{}).rows||[];return r.map(x=>String(x.titulo).toLowerCase()+x.anio).sort().join()==='cien anios de soledad1967,ficciones1944,pedro paramo1955,rayuela1963'?'':'La tabla debe tener 4 libros: Rayuela y los tres nuevos, con sus años.'}},
+{g:'Insertar y consultar',t:'SELECT: elegir columnas',setup:LB,
+h:`<code>SELECT columnas FROM tabla;</code> consulta los datos. <code>*</code> significa todas las columnas; también podés elegir columnas separadas por coma y ponerles otro nombre con <code>AS</code>. La tabla <code>libros</code> tiene 4 libros.`,
+k:`Mostrá solo las columnas <code>titulo</code> y <code>anio</code> de todos los libros.`,p:`Escribí los nombres de las columnas en lugar del asterisco.`,
+c:()=>{const l=S.last;return!l?'Ejecutá primero tu consulta con SELECT.':l.h.join()!=='titulo,anio'?'La consulta debe mostrar solo titulo y anio, en ese orden.':l.n===4?'':'Deben aparecer los 4 libros.'}},
+{g:'Insertar y consultar',t:'SELECT con WHERE',setup:LB,
+h:`<code>WHERE</code> filtra las filas: <code>SELECT * FROM libros WHERE anio = 1944;</code>. Operadores: <code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>LIKE</code> (con <code>%</code> como comodín) e <code>IS NULL</code>; se combinan con <code>AND</code> y <code>OR</code>.`,
+k:`Mostrá los libros publicados después de 1950.`,p:`El operador es <code>&gt;</code> y el número va sin comillas.`,
+c:()=>{const l=S.last;return!l?'Ejecutá primero tu consulta con SELECT.':l.n===3&&l.rows.every(r=>r.anio>1950)?'':'La consulta debe devolver solo los libros posteriores a 1950 (son 3).'}},
+{g:'Insertar y consultar',t:'ORDER BY y LIMIT',setup:LB,
+h:`<code>ORDER BY columna [ASC|DESC]</code> ordena el resultado y <code>LIMIT n</code> se queda con las primeras n filas. Van al final de la consulta: <code>SELECT * FROM libros ORDER BY anio DESC LIMIT 1;</code>.`,
+k:`Mostrá los 2 libros más antiguos (los de menor anio), del más antiguo al más reciente.`,p:`ORDER BY anio sin DESC ordena de menor a mayor.`,
+c:()=>{const l=S.last;return!l?'Ejecutá primero tu consulta con SELECT.':l.rows.map(r=>r.anio).join()==='1944,1955'?'':'Deben aparecer 2 libros ordenados por anio ascendente: 1944 y 1955.'}}];
+function nav(){const op=new Set([...document.querySelectorAll('#nav details[open]')].map(d=>d.dataset.g));op.add(L[cur].g);const G={};L.forEach((l,i)=>(G[l.g]=G[l.g]||[]).push(i));
+$('#nav').innerHTML=Object.keys(G).map(g=>`<details data-g="${g}"${op.has(g)?' open':''}><summary>${g}<span>${G[g].filter(i=>done.has(i)).length}/${G[g].length}</span></summary>${G[g].map(i=>`<button data-i="${i}" class="${i==cur?'on ':''}${done.has(i)?'dn':''}">${i+1}. ${L[i].t}</button>`).join('')}</details>`).join('')}
 function load(i){cur=i;const l=L[i];S=fresh();run(l.setup,1);$('#ti').textContent=l.t;$('#ex').innerHTML=l.h;$('#tk').innerHTML='<b>Tu tarea:</b> '+l.k;$('#hn').innerHTML=l.p;$('#ed').value='';$('#con').innerHTML='';$('#msg').className='';$('#nx').hidden=true;out('c','Servidor MySQL simulado. Escribí tus comandos y presioná Ejecutar.');nav()}
 function save(){if(ME)return;try{localStorage.setItem('mj-done',JSON.stringify([...done]))}catch(e){}}
 $('#run').onclick=()=>{run($('#ed').value)};
