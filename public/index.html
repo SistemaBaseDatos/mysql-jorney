@@ -50,16 +50,16 @@ textarea:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-
 <nav aria-label="Lecciones"><h1>🐬 MySQL Journey</h1><div class="sub" id="sb">Servidor MySQL simulado</div><div id="nav"></div></nav>
 <main>
 <div class="hd"><h2 id="ti"></h2><button id="emb">Embeber</button></div>
-<div id="eb" hidden><div class="note">Copiá este código y pegalo en tu aula virtual o sitio web. Si el sitio donde está alojada esta página no permite iframes, no se va a mostrar.</div><textarea id="ec" readonly aria-label="Código para embeber"></textarea></div>
+<div id="eb" hidden><div class="note">Copiar este código y pegarlo en el aula virtual o el sitio web. Si el sitio donde está alojada esta página no permite iframes, no se va a mostrar.</div><textarea id="ec" readonly aria-label="Código para embeber"></textarea></div>
 <div class="card"><div id="ex"></div><div class="task" id="tk"></div><details><summary>Pista</summary><div id="hn"></div></details></div>
-<textarea id="ed" spellcheck="false" aria-label="Editor SQL" placeholder="Escribí tus comandos SQL acá. Terminá cada uno con ;"></textarea>
+<textarea id="ed" spellcheck="false" aria-label="Editor SQL" placeholder="Escribir los comandos SQL acá, cada uno terminado en ;"></textarea>
 <div class="bar"><button class="p" id="run">Ejecutar (Ctrl+Enter)</button><button class="v" id="ver">Verificar</button><button id="rst">Reiniciar lección</button><button id="nx" hidden>Siguiente lección</button></div>
 <div id="con" aria-live="polite"></div>
 <div id="msg" role="status"></div>
-<div class="note">Simulador didáctico: cubre CREATE/DROP DATABASE, USE, SHOW, CREATE/DROP TABLE y DESCRIBE, con los mismos mensajes de error que MySQL. Todo ocurre en tu navegador.</div>
+<div class="note">Simulador didáctico: cubre bases de datos, tablas, ALTER TABLE, claves, INSERT y SELECT (con WHERE, BETWEEN, IN, LIKE, IS NULL, DISTINCT, ORDER BY y LIMIT), con los mismos mensajes de error que MySQL. Todo ocurre en el navegador.</div>
 </main>
 </div>
-<div id="who"><div class="card"><h2>¿Quién sos?</h2><label>Grupo<select id="wg"></select></label><label>Nombre<select id="wn"></select></label><div class="bar"><button class="p" id="wgo">Entrar</button></div></div></div>
+<div id="who"><div class="card"><h2>Elegir el nombre</h2><label>Grupo<select id="wg"></select></label><label>Nombre<select id="wn"></select></label><div class="bar"><button class="p" id="wgo">Entrar</button></div></div></div>
 <script>
 const $=s=>document.querySelector(s),I='`?([A-Za-z_][\\w$]*)`?';
 const TY='int integer bigint smallint tinyint varchar char text date datetime timestamp time year decimal float double boolean bool'.split(' ');
@@ -124,26 +124,7 @@ for(const c of t)if(c.uq&&!c.pk&&r[c.n]!==null&&all().some(y=>y[c.n]===r[c.n]))r
 for(const f of t.fk||[]){const rt=f.t===m[1]?t:S.dbs[S.cur][f.t];if(r[f.c]!==null&&!(rt&&rt.rows.some(y=>y[f.r]===r[f.c])))return er(1452,'23000',`Cannot add or update a child row: a foreign key constraint fails (${S.cur}.${m[1]}, CONSTRAINT ${m[1]}_ibfk_1 FOREIGN KEY (${f.c}) REFERENCES ${f.t} (${f.r}))`)}
 add.push(r)}
 t.rows.push(...add);return ok(`Query OK, ${add.length} row${add.length==1?'':'s'} affected (0.01 sec)`+(add.length>1?`\nRecords: ${add.length}  Duplicates: 0  Warnings: 0`:''))}
-if(m=u.match(/^select (.+?) from `?(\w+)`?(?: where (.+?))?(?: order by `?(\w+)`?( asc| desc)?)?(?: limit (\d+))?$/i)){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[2]];
-if(!t)return er(1146,'42S02',`Table '${S.cur}.${m[2]}' doesn't exist`);
-const has=n=>t.some(c=>c.n===n);let rows=t.rows.slice(),hd=[],cn=null,cnt=0;
-for(const it of m[1].split(',').map(s=>s.trim())){let a;
-if(it==='*')t.forEach(c=>hd.push([c.n,c.n]));
-else if(a=it.match(/^count\(\*\)(?: as `?(\w+)`?)?$/i)){cn=a[1]||'COUNT(*)';cnt++}
-else if(a=it.match(/^`?(\w+)`?(?: as `?(\w+)`?)?$/i)){if(!has(a[1]))return er(1054,'42S22',`Unknown column '${a[1]}' in 'field list'`);hd.push([a[1],a[2]||a[1]])}
-else return syn(st)}
-if(cnt&&hd.length)return syn(st);
-if(m[3]){const W=m[3].split(/ or /i).map(g=>g.split(/ and /i).map(p=>{const q=p.trim().match(/^`?(\w+)`? *(is not null|is null|<>|!=|<=|>=|=|<|>|like) *(.*)$/i);return q&&{c:q[1],o:q[2].toLowerCase(),v:q[3]}}));
-for(const p of W.flat()){if(!p)return syn(st);if(!has(p.c))return er(1054,'42S22',`Unknown column '${p.c}' in 'where clause'`);if(!/null$/.test(p.o)&&lit(p.v)===undefined)return syn(st)}
-const ev=(p,r)=>{const a=r[p.c];if(p.o==='is null')return a===null;if(p.o==='is not null')return a!==null;if(a===null)return false;const b=lit(p.v);
-if(p.o==='like')return new RegExp('^'+String(b).replace(/[^\w%_ ]/g,'.').replace(/%/g,'.*').replace(/_/g,'.')+'$','i').test(String(a));
-const s=typeof a==='string'&&typeof b==='string',x=s?a.toLowerCase():a,y=s?b.toLowerCase():b;return{'=':x==y,'<>':x!=y,'!=':x!=y,'<':x<y,'>':x>y,'<=':x<=y,'>=':x>=y}[p.o]};
-rows=rows.filter(r=>W.some(g=>g.every(p=>ev(p,r))))}
-if(m[4]){if(!has(m[4]))return er(1054,'42S22',`Unknown column '${m[4]}' in 'order clause'`);const d=/desc/i.test(m[5]||'')?-1:1;rows.sort((p,q)=>{const a=p[m[4]],b=q[m[4]];return(a===b?0:a===null?-1:b===null?1:a<b?-1:1)*d})}
-if(m[6])rows=rows.slice(0,+m[6]);
-S.last={h:hd.map(x=>x[1]),n:rows.length,rows};
-if(cnt)return ok(tbl([cn],[[rows.length]]));
-return ok(rows.length?tbl(hd.map(x=>x[1]),rows.map(r=>hd.map(x=>r[x[0]]===null?'NULL':r[x[0]]))):'Empty set (0.00 sec)')}
+if(/^select\b/i.test(u)){const T0=lex(st);if(!T0)return syn(st);try{return sel(P(st,T0))}catch(e){if(e&&e.k)return e;if(e===SYN)return syn(st);throw e}}
 if(m=u.match(R('^rename table '+I+' to '+I+'$'))||u.match(R('^alter table '+I+' rename (?:to|as) '+I+'$'))){if(!S.cur)return nodb();const db=S.dbs[S.cur];
 if(!db[m[1]])return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);if(db[m[2]])return er(1050,'42S01',`Table '${m[2]}' already exists`);db[m[2]]=db[m[1]];delete db[m[1]];return ok('Query OK, 0 rows affected (0.02 sec)')}
 if(m=u.match(R('^alter table '+I+' (add|drop|modify)(?: column)? (.*)$'))){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]],a=m[2].toLowerCase(),x=m[3];
@@ -156,40 +137,115 @@ return o2}
 return syn(st)}
 const lit=v=>/^null$/i.test(v)?null:/^'.*'$|^".*"$/s.test(v)?v.slice(1,-1).replace(/''/g,"'"):/^-?\d+(\.\d+)?$/.test(v)?+v:undefined;
 function tup(s){const o=[];let d=0,q=null,b='',r=null;for(const c of s){if(q){b+=c;if(c===q)q=null;continue}if(c==="'"||c==='"'){q=c;b+=c;continue}if(c==='('&&!d){d=1;r=[];b='';continue}if(c===')'&&d){r.push(b.trim());o.push(r);d=0;b='';continue}if(c===','&&d){r.push(b.trim());b='';continue}if(d)b+=c;else if(c.trim()&&c!==',')return null}return d||!o.length?null:o}
+const SYN={syn:1};
+function lex(s){const t=[];let i=0;while(i<s.length){const c=s[i];if(/\s/.test(c)){i++;continue}const p=i;
+if(c==="'"||c==='"'){let v='';i++;while(i<s.length){if(s[i]===c){if(s[i+1]===c){v+=c;i+=2;continue}break}v+=s[i++]}if(i>=s.length)return null;i++;t.push({k:'s',v,p,e:i});continue}
+if(/\d/.test(c)||(c==='.'&&/\d/.test(s[i+1]||''))){while(/[\d.]/.test(s[i]||''))i++;t.push({k:'n',v:+s.slice(p,i),p,e:i});continue}
+if(c==='`'){i++;while(i<s.length&&s[i]!=='`')i++;i++;t.push({k:'i',v:s.slice(p+1,i-1),q:1,p,e:i});continue}
+if(/[A-Za-z_]/.test(c)){while(/[\w$]/.test(s[i]||''))i++;t.push({k:'i',v:s.slice(p,i),p,e:i});continue}
+const o=s.slice(i,i+2);if(['<=','>=','<>','!='].includes(o)){t.push({k:'o',v:o,p,e:i+2});i+=2;continue}
+if('=<>+-*/(),.'.includes(c)){t.push({k:'o',v:c,p,e:++i});continue}return null}return t}
+function P(src,T){let i=0;const op=v=>T[i]&&T[i].k==='o'&&T[i].v===v,kw=(...w)=>{const t=T[i];return!!t&&t.k==='i'&&!t.q&&w.includes(t.v.toUpperCase())},bad=()=>{throw SYN};
+function or(){let a=and();while(kw('OR')){i++;a=['or',a,and()]}return a}
+function and(){let a=not();while(kw('AND')){i++;a=['and',a,not()]}return a}
+function not(){if(kw('NOT')){i++;return['not',not()]}return cmp()}
+function cmp(){let a=add();for(;;){let neg=false;
+if(T[i]&&T[i].k==='o'&&['=','<>','!=','<','>','<=','>='].includes(T[i].v)){const o=T[i++].v;a=['cmp',o,a,add()];continue}
+if(kw('IS')){i++;let n=false;if(kw('NOT')){i++;n=true}if(!kw('NULL'))bad();i++;a=['isnull',a,n];continue}
+if(kw('NOT')&&T[i+1]&&T[i+1].k==='i'&&['BETWEEN','IN','LIKE'].includes(T[i+1].v.toUpperCase())){i++;neg=true}
+if(kw('BETWEEN')){i++;const lo=add();if(!kw('AND'))bad();i++;a=['between',a,lo,add(),neg];continue}
+if(kw('IN')){i++;if(!op('('))bad();i++;const l=[add()];while(op(',')){i++;l.push(add())}if(!op(')'))bad();i++;a=['in',a,l,neg];continue}
+if(kw('LIKE')){i++;a=['like',a,add(),neg];continue}
+return a}}
+function add(){let a=mul();while(op('+')||op('-')){const o=T[i++].v;a=['ar',o,a,mul()]}return a}
+function mul(){let a=un();while(op('*')||op('/')){const o=T[i++].v;a=['ar',o,a,un()]}return a}
+function un(){if(op('-')){i++;return['ar','-',['lit',0],un()]}return prim()}
+function prim(){const t=T[i];if(!t)bad();
+if(t.k==='n'||t.k==='s'){i++;return['lit',t.v]}
+if(op('(')){i++;const a=or();if(!op(')'))bad();i++;return a}
+if(t.k==='i'){const u=t.v.toUpperCase();if(!t.q&&u==='NULL'){i++;return['lit',null]}if(!t.q&&(u==='TRUE'||u==='FALSE')){i++;return['lit',u==='TRUE'?1:0]}
+i++;if(op('(')){i++;const a=[];if(op('*')){i++;a.push(['star'])}else if(!op(')')){a.push(or());while(op(',')){i++;a.push(or())}}if(!op(')'))bad();i++;return['call',t.v,a]}
+if(op('.')&&T[i+1]&&T[i+1].k==='i'){i++;return['col',T[i++].v,t.v]}return['col',t.v]}
+bad()}
+return{T,src,or,kw,op,pk:()=>T[i],nx:()=>{i++},pos:()=>i,end:()=>i>=T.length}}
+const tb=v=>v===null?null:typeof v==='boolean'?v:(+v||0)!==0;
+const cp=(a,b)=>{if(typeof a==='string'&&typeof b==='string'){a=a.toLowerCase();b=b.toLowerCase()}else{a=+a||0;b=+b||0}return a<b?-1:a>b?1:0};
+function evx(n,c){switch(n[0]){
+case'lit':return n[1];
+case'col':return c.get(n[1],n[2]);
+case'and':{const a=tb(evx(n[1],c));if(a===false)return false;const b=tb(evx(n[2],c));if(b===false)return false;return a===null||b===null?null:true}
+case'or':{const a=tb(evx(n[1],c));if(a===true)return true;const b=tb(evx(n[2],c));if(b===true)return true;return a===null||b===null?null:false}
+case'not':{const a=tb(evx(n[1],c));return a===null?null:!a}
+case'cmp':{const a=evx(n[2],c),b=evx(n[3],c);if(a===null||b===null)return null;const d=cp(a,b);return{'=':d==0,'<>':d!=0,'!=':d!=0,'<':d<0,'>':d>0,'<=':d<=0,'>=':d>=0}[n[1]]}
+case'isnull':{const r=evx(n[1],c)===null;return n[2]?!r:r}
+case'between':{const a=evx(n[1],c),l=evx(n[2],c),h=evx(n[3],c);if(a===null||l===null||h===null)return null;const r=cp(a,l)>=0&&cp(a,h)<=0;return n[4]?!r:r}
+case'in':{const a=evx(n[1],c);if(a===null)return null;const v=n[2].map(x=>evx(x,c));if(v.some(x=>x!==null&&cp(a,x)==0))return!n[3];return v.includes(null)?null:!!n[3]}
+case'like':{const a=evx(n[1],c),p=evx(n[2],c);if(a===null||p===null)return null;const r=new RegExp('^'+String(p).replace(/[^\w%_ ]/g,'.').replace(/%/g,'.*').replace(/_/g,'.')+'$','i').test(String(a));return n[3]?!r:r}
+case'ar':{const a=evx(n[2],c),b=evx(n[3],c);if(a===null||b===null)return null;const x=+a||0,y=+b||0;return n[1]==='+'?x+y:n[1]==='-'?x-y:n[1]==='*'?x*y:y===0?null:x/y}
+case'call':throw er(1305,'42000',`FUNCTION ${S.cur}.${n[1]} does not exist`)}}
+const walk=(n,f)=>{if(n[0]==='col')f(n);else for(const x of n.slice(1))if(Array.isArray(x))typeof x[0]==='string'?walk(x,f):x.forEach(y=>walk(y,f))};
+function sel(p){p.nx();let dis=false;if(p.kw('DISTINCT')){p.nx();dis=true}
+const it=[];for(;;){if(p.op('*')){p.nx();it.push({star:1})}else{const a=p.pos(),e=p.or(),b=p.pos();let h=p.src.slice(p.T[a].p,p.T[b-1].e);if(p.kw('AS')){p.nx();const t=p.pk();if(!t||t.k!=='i')throw SYN;h=t.v;p.nx()}it.push({e,h})}if(p.op(',')){p.nx();continue}break}
+if(!p.kw('FROM'))throw SYN;p.nx();const tn=p.pk();if(!tn||tn.k!=='i')throw SYN;p.nx();
+let wh=null,ob=[],lim=null,off=0;
+if(p.kw('WHERE')){p.nx();wh=p.or()}
+if(p.kw('ORDER')){p.nx();if(!p.kw('BY'))throw SYN;p.nx();for(;;){const e=p.or();let d=1;if(p.kw('DESC')){p.nx();d=-1}else if(p.kw('ASC'))p.nx();ob.push([e,d]);if(p.op(',')){p.nx();continue}break}}
+if(p.kw('LIMIT')){p.nx();const n=p.pk();if(!n||n.k!=='n')throw SYN;lim=n.v;p.nx();if(p.kw('OFFSET')){p.nx();const o=p.pk();if(!o||o.k!=='n')throw SYN;off=o.v;p.nx()}}
+if(!p.end())throw SYN;
+if(!S.cur)return er(1046,'3D000','No database selected');
+const t=S.dbs[S.cur][tn.v];if(!t)return er(1146,'42S02',`Table '${S.cur}.${tn.v}' doesn't exist`);
+const ck=w=>n=>{if(!t.some(c=>c.n.toLowerCase()===n[1].toLowerCase()))throw er(1054,'42S22',`Unknown column '${n[1]}' in '${w}'`)};
+it.forEach(x=>x.e&&walk(x.e,ck('field list')));if(wh)walk(wh,ck('where clause'));ob.forEach(o=>walk(o[0],ck('order clause')));
+const g=r=>({get:n=>r[t.find(c=>c.n.toLowerCase()===n.toLowerCase()).n]});
+let rows=t.rows.slice();if(wh)rows=rows.filter(r=>{const v=evx(wh,g(r));return v===true||(typeof v==='number'&&v!==0)});
+if(ob.length)rows.sort((a,b)=>{for(const[e,d]of ob){const x=evx(e,g(a)),y=evx(e,g(b)),c=x===y?0:x===null?-1:y===null?1:cp(x,y);if(c)return c*d}return 0});
+const hd=[],ex2=[];it.forEach(x=>x.star?t.forEach(c=>{hd.push(c.n);ex2.push(['col',c.n])}):(hd.push(x.h),ex2.push(x.e)));
+if(it.length==1&&it[0].e&&it[0].e[0]==='call'&&/^count$/i.test(it[0].e[1])){S.last={h:hd,n:1,raw:[],out:[[rows.length]]};return ok(tbl(hd,[[rows.length]]))}
+let R2=rows.map(r=>({r,o:ex2.map(e=>{const v=evx(e,g(r));return typeof v==='boolean'?+v:v})}));
+if(dis){const s=new Set();R2=R2.filter(x=>{const k=JSON.stringify(x.o);return s.has(k)?false:(s.add(k),true)})}
+R2=R2.slice(off,lim==null?undefined:off+lim);
+S.last={h:hd,n:R2.length,raw:R2.map(x=>x.r),out:R2.map(x=>x.o)};
+return ok(R2.length?tbl(hd,R2.map(x=>x.o.map(v=>v===null?'NULL':v))):'Empty set (0.00 sec)')}
 function out(cls,t){const p=document.createElement('pre');p.className=cls;p.textContent=t;$('#con').appendChild(p);$('#con').scrollTop=1e9}
 function run(sql,quiet){for(const st of split(sql)){const r=ex(st);if(!quiet){out('c','mysql> '+st.replace(/\s+/g,' '));out(r.k,r.s)}}}
 const SB='create database biblioteca; use biblioteca;';
-const TB=SB+' create table libros(id int primary key auto_increment, titulo varchar(100) not null, anio int);';
-const LB=TB+" insert into libros(titulo,anio) values('Rayuela',1963),('Ficciones',1944),('Pedro Paramo',1955),('Cien anios de soledad',1967);";
+const DB0='create database instituto; use instituto;';
+const T1='create table asignatura(cod_asig int primary key auto_increment, nombre varchar(30) not null); create table profesor(cod_prof int primary key auto_increment, nombre varchar(30) not null, apellido varchar(30) not null, cod_asig int, anio_ingreso int, foreign key (cod_asig) references asignatura(cod_asig)); create table alumno(cedula int primary key, nombre varchar(30) not null, apellido varchar(30) not null);';
+const D1="insert into asignatura values (1,'Mate'),(2,'BD'),(3,'Prog'),(4,'Historia'),(5,'Proy'),(6,'Taller');";
+const D2="insert into profesor values (1,'Daniel','Perez',1,1995),(2,'Sofia','Mendez',5,2003),(3,'Diego','Rios',2,1990),(4,'Linda','Casa',NULL,2010),(5,'Marcos','Silva',3,2000),(6,'Elena','Duarte',5,1998),(7,'Carlos','Sosa',1,2005),(8,'Dora','Pinto',2,1990);";
+const D3="insert into alumno values (11111111,'Ana','Gomez'),(22222222,'Beto','Lopez'),(33333333,'Ana','Zeballos'),(44444444,'Carla','Acosta'),(55555555,'Luis','Benitez'),(66666666,'Mara','Ferrer');";
+const ALL=DB0+T1+D1+D2+D3;
+const RW=t=>((S.dbs.instituto||{})[t]||{}).rows||[];
+const CH=(f,m)=>()=>{const l=S.last;return!l?'Primero hay que ejecutar la consulta con SELECT.':f(l)?'':m};
 const L=[
 {g:'Bases de datos',t:'Crear una base de datos',setup:'',
-h:'Una <b>base de datos</b> es el contenedor donde viven las tablas. Se crea con <code>CREATE DATABASE nombre;</code>. Con <code>SHOW DATABASES;</code> ves todas las que existen en el servidor.',
-k:'Creá una base de datos llamada <code>biblioteca</code>.',p:'Si repetís el comando, MySQL responde con el error 1007. Probalo, y después mirá <code>IF NOT EXISTS</code>.',
-c:()=>S.dbs.biblioteca?'':'Todavía no existe la base biblioteca. Revisá el nombre y que hayas ejecutado el comando.'},
+h:'Una <b>base de datos</b> es el contenedor donde viven las tablas. Se crea con <code>CREATE DATABASE nombre;</code>. Con <code>SHOW DATABASES;</code> se ven todas las que existen en el servidor.',
+k:'Crear una base de datos llamada <code>biblioteca</code>.',p:'Si se repite el comando, MySQL responde con el error 1007. Conviene probarlo y después ver qué cambia con <code>IF NOT EXISTS</code>.',
+c:()=>S.dbs.biblioteca?'':'Todavía no existe la base biblioteca. Revisar el nombre y que el comando se haya ejecutado.'},
 {g:'Bases de datos',t:'Usar una base de datos',setup:'create database biblioteca;',
 h:'Crear una base no alcanza: hay que decirle a MySQL cuál usar. Eso se hace con <code>USE nombre;</code>. Hasta entonces, comandos como <code>SHOW TABLES;</code> fallan con el error 1046 (No database selected). La base <code>biblioteca</code> ya está creada.',
-k:'Seleccioná la base <code>biblioteca</code> y comprobá que no tiene tablas con <code>SHOW TABLES;</code>.',p:'<code>USE biblioteca;</code> responde Database changed.',
-c:()=>S.cur==='biblioteca'?'':'Todavía no hay una base en uso. Ejecutá USE biblioteca;'},
+k:'Seleccionar la base <code>biblioteca</code> y comprobar con <code>SHOW TABLES;</code> que no tiene tablas.',p:'<code>USE biblioteca;</code> responde Database changed.',
+c:()=>S.cur==='biblioteca'?'':'Todavía no hay una base en uso. Ejecutar USE biblioteca;'},
 {g:'Tablas',t:'Crear una tabla',setup:SB,
-h:'<code>CREATE TABLE nombre (columna tipo restricciones, ...);</code> define la estructura. Restricciones frecuentes: <code>PRIMARY KEY</code>, <code>NOT NULL</code>, <code>AUTO_INCREMENT</code>, <code>DEFAULT</code>. Con <code>DESCRIBE nombre;</code> ves el resultado. Ya estás usando <code>biblioteca</code>.',
-k:'Creá la tabla <code>libros</code> con tres columnas: <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>titulo</code> (VARCHAR(100), NOT NULL) y <code>anio</code> (INT).',p:'VARCHAR siempre lleva largo entre paréntesis. Una columna AUTO_INCREMENT tiene que ser clave.',
-c:()=>{const t=(S.dbs.biblioteca||{}).libros;if(!t)return 'No encuentro la tabla libros en biblioteca. ¿Estás usando esa base?';const c=k=>t.find(x=>x.n===k);
+h:'<code>CREATE TABLE nombre (columna tipo restricciones, ...);</code> define la estructura. Restricciones frecuentes: <code>PRIMARY KEY</code>, <code>NOT NULL</code>, <code>AUTO_INCREMENT</code>, <code>DEFAULT</code>. Con <code>DESCRIBE nombre;</code> se ve el resultado. La base <code>biblioteca</code> ya está en uso.',
+k:'Crear la tabla <code>libros</code> con tres columnas: <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>titulo</code> (VARCHAR(100), NOT NULL) y <code>anio</code> (INT).',p:'VARCHAR siempre lleva largo entre paréntesis. Una columna AUTO_INCREMENT tiene que ser clave.',
+c:()=>{const t=(S.dbs.biblioteca||{}).libros;if(!t)return 'No se encuentra la tabla libros en biblioteca. ¿Está en uso esa base?';const c=k=>t.find(x=>x.n===k);
 if(t.map(x=>x.n).join()!=='id,titulo,anio')return 'Las columnas deben ser, en este orden: id, titulo, anio.';
 if(c('id').t!=='int'||!c('id').pk||!c('id').ai)return 'id debe ser INT, PRIMARY KEY y AUTO_INCREMENT.';
 if(c('titulo').t!=='varchar(100)'||!c('titulo').nn)return 'titulo debe ser VARCHAR(100) NOT NULL.';
 return c('anio').t==='int'?'':'anio debe ser INT.'}},
 {g:'Borrar',t:'Borrar una tabla',setup:SB+' create table libros(id int primary key); create table autores(id int primary key);',
-h:'<code>DROP TABLE nombre;</code> elimina la tabla y todos sus datos, sin pedir confirmación. Con <code>IF EXISTS</code> evitás el error si la tabla no existe. Ya hay dos tablas en <code>biblioteca</code>.',
-k:'Eliminá la tabla <code>autores</code> y dejá <code>libros</code> intacta.',p:'Antes de borrar, mirá qué hay con <code>SHOW TABLES;</code>.',
-c:()=>{const d=S.dbs.biblioteca||{};return d.autores?'La tabla autores todavía existe.':d.libros?'':'Borraste de más: libros debía quedar.'}},
+h:'<code>DROP TABLE nombre;</code> elimina la tabla y todos sus datos, sin pedir confirmación. Con <code>IF EXISTS</code> se evita el error si la tabla no existe. Ya hay dos tablas en <code>biblioteca</code>.',
+k:'Eliminar la tabla <code>autores</code> y dejar <code>libros</code> intacta.',p:'Antes de borrar, conviene ver qué hay con <code>SHOW TABLES;</code>.',
+c:()=>{const d=S.dbs.biblioteca||{};return d.autores?'La tabla autores todavía existe.':d.libros?'':'Se borró de más: libros debía quedar.'}},
 {g:'Borrar',t:'Borrar una base de datos',setup:'create database biblioteca; create database tienda; use tienda;',
-h:'<code>DROP DATABASE nombre;</code> elimina la base con todas sus tablas. Si borrás la base que estás usando, te quedás sin base seleccionada. Existen <code>biblioteca</code> y <code>tienda</code>, y estás usando <code>tienda</code>.',
-k:'Eliminá la base <code>tienda</code> sin tocar <code>biblioteca</code>. Después ejecutá <code>SHOW TABLES;</code> y fijate qué error aparece.',p:'El error es el mismo de la lección 2.',
-c:()=>S.dbs.tienda?'La base tienda todavía existe.':S.dbs.biblioteca?'':'Borraste de más: biblioteca debía quedar.'},
+h:'<code>DROP DATABASE nombre;</code> elimina la base con todas sus tablas. Si se borra la base que está en uso, no queda ninguna base seleccionada. Existen <code>biblioteca</code> y <code>tienda</code>, y la que está en uso es <code>tienda</code>.',
+k:'Eliminar la base <code>tienda</code> sin tocar <code>biblioteca</code>. Después ejecutar <code>SHOW TABLES;</code> y observar qué error aparece.',p:'El error es el mismo de la lección 2.',
+c:()=>S.dbs.tienda?'La base tienda todavía existe.':S.dbs.biblioteca?'':'Se borró de más: biblioteca debía quedar.'},
 {g:'Tipos de datos',t:'Elegir tipos de datos',setup:SB,
-h:'Cada columna necesita un <b>tipo de dato</b>. Los más usados: <code>INT</code> (enteros), <code>VARCHAR(n)</code> (texto corto con largo máximo), <code>TEXT</code> (texto largo), <code>DECIMAL(p,s)</code> (números exactos, ideales para dinero: p dígitos en total y s decimales), <code>DATE</code> (fechas) y <code>TINYINT</code> (números chicos, a menudo usado como sí/no). Ya estás usando <code>biblioteca</code>.',
-k:'Creá la tabla <code>productos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>nombre</code> (VARCHAR(50), NOT NULL), <code>precio</code> (DECIMAL(8,2)) y <code>creado</code> (DATE).',p:'DECIMAL(8,2) guarda hasta 8 dígitos, 2 de ellos decimales. Verificá con <code>DESCRIBE productos;</code>.',
-c:()=>{const t=(S.dbs.biblioteca||{}).productos;if(!t)return 'No encuentro la tabla productos en biblioteca.';const c=k=>t.find(x=>x.n===k)||{};
+h:'Cada columna necesita un <b>tipo de dato</b>. Los más usados: <code>INT</code> (enteros), <code>VARCHAR(n)</code> (texto corto con largo máximo), <code>TEXT</code> (texto largo), <code>DECIMAL(p,s)</code> (números exactos, ideales para dinero: p dígitos en total y s decimales), <code>DATE</code> (fechas) y <code>TINYINT</code> (números chicos, a menudo usado como sí/no). La base <code>biblioteca</code> ya está en uso.',
+k:'Crear la tabla <code>productos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>nombre</code> (VARCHAR(50), NOT NULL), <code>precio</code> (DECIMAL(8,2)) y <code>creado</code> (DATE).',p:'DECIMAL(8,2) guarda hasta 8 dígitos, 2 de ellos decimales. Verificar con <code>DESCRIBE productos;</code>.',
+c:()=>{const t=(S.dbs.biblioteca||{}).productos;if(!t)return 'No se encuentra la tabla productos en biblioteca.';const c=k=>t.find(x=>x.n===k)||{};
 if(t.map(x=>x.n).join()!=='id,nombre,precio,creado')return 'Las columnas deben ser, en orden: id, nombre, precio, creado.';
 if(c('id').t!=='int'||!c('id').pk||!c('id').ai)return 'id debe ser INT, PRIMARY KEY y AUTO_INCREMENT.';
 if(c('nombre').t!=='varchar(50)'||!c('nombre').nn)return 'nombre debe ser VARCHAR(50) NOT NULL.';
@@ -197,57 +253,85 @@ if(c('precio').t!=='decimal(8,2)')return 'precio debe ser DECIMAL(8,2).';
 return c('creado').t==='date'?'':'creado debe ser DATE.'}},
 {g:'Modificar tablas',t:'ALTER TABLE: agregar columna',setup:SB+' create table libros(id int primary key, titulo varchar(100), anio int);',
 h:'<code>ALTER TABLE</code> cambia una tabla que ya existe sin borrarla. Para agregar una columna: <code>ALTER TABLE tabla ADD COLUMN nombre tipo;</code>. La columna nueva queda al final. La tabla <code>libros</code> ya existe con id, titulo y anio.',
-k:'Agregá a <code>libros</code> una columna <code>isbn</code> de tipo VARCHAR(13).',p:'Mirá el resultado con <code>DESCRIBE libros;</code>. Si repetís el comando verás el error 1060.',
+k:'Agregar a <code>libros</code> una columna <code>isbn</code> de tipo VARCHAR(13).',p:'Ver el resultado con <code>DESCRIBE libros;</code>. Si se repite el comando aparece el error 1060.',
 c:()=>{const t=(S.dbs.biblioteca||{}).libros;if(!t)return 'La tabla libros no existe.';const c=t.find(x=>x.n==='isbn');return!c?'Todavía no existe la columna isbn en libros.':c.t!=='varchar(13)'?'isbn debe ser VARCHAR(13).':t.length==4?'':'Se perdieron columnas originales de libros.'}},
 {g:'Modificar tablas',t:'ALTER TABLE: modificar columna',setup:SB+' create table libros(id int primary key, titulo varchar(100), anio int);',
-h:'<code>MODIFY</code> cambia la definición de una columna: <code>ALTER TABLE tabla MODIFY COLUMN nombre tipo restricciones;</code>. Hay que escribir la definición completa: lo que no repitas (por ejemplo NOT NULL) se pierde. Hoy <code>titulo</code> es VARCHAR(100) y admite nulos.',
-k:'Cambiá <code>titulo</code> a VARCHAR(200) y hacelo NOT NULL.',p:'<code>ALTER TABLE libros MODIFY COLUMN titulo ...;</code> y después <code>DESCRIBE libros;</code>.',
-c:()=>{const c=((S.dbs.biblioteca||{}).libros||[]).find(x=>x.n==='titulo');return!c?'No encuentro la columna titulo en libros.':c.t!=='varchar(200)'?'titulo debe ser VARCHAR(200).':c.nn?'':'titulo debe ser NOT NULL.'}},
+h:'<code>MODIFY</code> cambia la definición de una columna: <code>ALTER TABLE tabla MODIFY COLUMN nombre tipo restricciones;</code>. Hay que escribir la definición completa: lo que no se repita (por ejemplo NOT NULL) se pierde. Hoy <code>titulo</code> es VARCHAR(100) y admite nulos.',
+k:'Cambiar <code>titulo</code> a VARCHAR(200) y hacerla NOT NULL.',p:'<code>ALTER TABLE libros MODIFY COLUMN titulo ...;</code> y después <code>DESCRIBE libros;</code>.',
+c:()=>{const c=((S.dbs.biblioteca||{}).libros||[]).find(x=>x.n==='titulo');return!c?'No se encuentra la columna titulo en libros.':c.t!=='varchar(200)'?'titulo debe ser VARCHAR(200).':c.nn?'':'titulo debe ser NOT NULL.'}},
 {g:'Modificar tablas',t:'ALTER TABLE: eliminar columna',setup:SB+' create table libros(id int primary key, titulo varchar(100), anio int);',
 h:'<code>ALTER TABLE tabla DROP COLUMN nombre;</code> elimina una columna con todos sus datos. Si la columna no existe, MySQL responde con el error 1091. La tabla <code>libros</code> tiene id, titulo y anio.',
-k:'Eliminá la columna <code>anio</code> de <code>libros</code>.',p:'Comprobalo con <code>DESCRIBE libros;</code>.',
+k:'Eliminar la columna <code>anio</code> de <code>libros</code>.',p:'Comprobarlo con <code>DESCRIBE libros;</code>.',
 c:()=>{const t=(S.dbs.biblioteca||{}).libros;return!t?'La tabla libros no existe.':t.some(x=>x.n==='anio')?'La columna anio todavía existe.':t.map(x=>x.n).join()==='id,titulo'?'':'Deben quedar las columnas id y titulo.'}},
 {g:'Modificar tablas',t:'Renombrar una tabla',setup:SB+' create table libros(id int primary key, titulo varchar(100), anio int);',
 h:'Para cambiar el nombre de una tabla: <code>RENAME TABLE viejo TO nuevo;</code> (o <code>ALTER TABLE viejo RENAME TO nuevo;</code>). Si el nombre nuevo ya existe, MySQL responde con el error 1050.',
-k:'Renombrá la tabla <code>libros</code> como <code>obras</code>.',p:'Comprobalo con <code>SHOW TABLES;</code>.',
-c:()=>{const d=S.dbs.biblioteca||{};return d.libros?'La tabla libros todavía tiene su nombre original.':d.obras?'':'No encuentro la tabla obras.'}},
+k:'Renombrar la tabla <code>libros</code> como <code>obras</code>.',p:'Comprobarlo con <code>SHOW TABLES;</code>.',
+c:()=>{const d=S.dbs.biblioteca||{};return d.libros?'La tabla libros todavía tiene su nombre original.':d.obras?'':'No se encuentra la tabla obras.'}},
 {g:'Claves',t:'UNIQUE y DEFAULT',setup:SB,
-h:'<code>UNIQUE</code> impide valores repetidos en una columna (por ejemplo, dos socios con el mismo correo) y <code>DEFAULT</code> da un valor cuando no se indica ninguno. A diferencia de la clave primaria, una columna UNIQUE admite nulos salvo que agregues NOT NULL.',
-k:'Creá la tabla <code>socios</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>email</code> (VARCHAR(100), NOT NULL, UNIQUE) y <code>activo</code> (TINYINT, DEFAULT 1).',p:'En <code>DESCRIBE socios;</code> la columna email debe mostrar UNI.',
-c:()=>{const t=(S.dbs.biblioteca||{}).socios;if(!t)return 'No encuentro la tabla socios.';const c=k=>t.find(x=>x.n===k)||{};
+h:'<code>UNIQUE</code> impide valores repetidos en una columna (por ejemplo, dos socios con el mismo correo) y <code>DEFAULT</code> da un valor cuando no se indica ninguno. A diferencia de la clave primaria, una columna UNIQUE admite nulos salvo que se agregue NOT NULL.',
+k:'Crear la tabla <code>socios</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>email</code> (VARCHAR(100), NOT NULL, UNIQUE) y <code>activo</code> (TINYINT, DEFAULT 1).',p:'En <code>DESCRIBE socios;</code> la columna email debe mostrar UNI.',
+c:()=>{const t=(S.dbs.biblioteca||{}).socios;if(!t)return 'No se encuentra la tabla socios.';const c=k=>t.find(x=>x.n===k)||{};
 if(t.map(x=>x.n).join()!=='id,email,activo')return 'Las columnas deben ser, en orden: id, email, activo.';
 if(!c('id').pk||!c('id').ai)return 'id debe ser PRIMARY KEY y AUTO_INCREMENT.';
 if(c('email').t!=='varchar(100)'||!c('email').nn||!c('email').uq)return 'email debe ser VARCHAR(100), NOT NULL y UNIQUE.';
 return c('activo').t==='tinyint'&&c('activo').df==='1'?'':'activo debe ser TINYINT con DEFAULT 1.'}},
 {g:'Claves',t:'Claves foráneas',setup:SB+' create table socios(id int primary key auto_increment); create table libros(id int primary key auto_increment);',
 h:'Una <b>clave foránea</b> conecta tablas: <code>FOREIGN KEY (columna) REFERENCES otra_tabla(columna)</code>. La tabla referenciada tiene que existir antes. Gracias a ella, MySQL impide borrar una tabla de la que otra depende (error 3730). Ya existen <code>socios</code> y <code>libros</code>, cada una con su <code>id</code>.',
-k:'Creá <code>prestamos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>socio_id</code> (INT) y <code>libro_id</code> (INT), con claves foráneas hacia <code>socios(id)</code> y <code>libros(id)</code>. Después probá <code>DROP TABLE socios;</code> y mirá el error.',p:'Escribí las dos <code>FOREIGN KEY</code> dentro de los paréntesis, separadas por comas, después de las columnas.',
-c:()=>{const t=(S.dbs.biblioteca||{}).prestamos;if(!t)return 'No encuentro la tabla prestamos.';
+k:'Crear <code>prestamos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>socio_id</code> (INT) y <code>libro_id</code> (INT), con claves foráneas hacia <code>socios(id)</code> y <code>libros(id)</code>. Después probar <code>DROP TABLE socios;</code> y observar el error.',p:'Escribir las dos <code>FOREIGN KEY</code> dentro de los paréntesis, separadas por comas, después de las columnas.',
+c:()=>{const t=(S.dbs.biblioteca||{}).prestamos;if(!t)return 'No se encuentra la tabla prestamos.';
 if(t.map(x=>x.n).join()!=='id,socio_id,libro_id')return 'Las columnas deben ser, en orden: id, socio_id, libro_id.';
 return (t.fk||[]).map(x=>x.c+'>'+x.t+'.'+x.r).sort().join()==='libro_id>libros.id,socio_id>socios.id'?'':'Faltan las claves foráneas: socio_id hacia socios(id) y libro_id hacia libros(id).'}},
-{g:'Insertar y consultar',t:'INSERT: agregar una fila',setup:TB,
-h:`<code>INSERT INTO tabla (col1, col2) VALUES (valor1, valor2);</code> agrega una fila. El texto va entre comillas simples y los números sin comillas. Las columnas AUTO_INCREMENT (como <code>id</code>) se completan solas. Existe la tabla <code>libros</code> con id, titulo y anio, todavía vacía.`,
-k:`Insertá el libro <code>Rayuela</code>, publicado en <code>1963</code>, indicando solo las columnas titulo y anio.`,p:`Después de VALUES van los dos valores entre paréntesis, en el mismo orden que las columnas. Verificá con <code>SELECT * FROM libros;</code>.`,
-c:()=>{const r=((S.dbs.biblioteca||{}).libros||{}).rows||[];return r.length!==1?'La tabla libros debe tener exactamente 1 fila.':String(r[0].titulo).toLowerCase()!=='rayuela'||r[0].anio!==1963?'La fila debe ser Rayuela, 1963.':''}},
-{g:'Insertar y consultar',t:'INSERT: varias filas',setup:TB+" insert into libros(titulo,anio) values('Rayuela',1963);",
-h:`Con un solo <code>INSERT</code> podés agregar varias filas separando cada grupo de valores con coma: <code>VALUES (...), (...), (...);</code>. Si una fila falla (un texto demasiado largo, un NULL en una columna NOT NULL), no se inserta ninguna. Ya hay un libro cargado.`,
-k:`Con un solo INSERT agregá estos tres: <code>Ficciones</code> (1944), <code>Pedro Paramo</code> (1955) y <code>Cien anios de soledad</code> (1967).`,p:`Tres grupos de paréntesis separados por comas. Probá también insertar un titulo NULL para ver el error 1048.`,
-c:()=>{const r=((S.dbs.biblioteca||{}).libros||{}).rows||[];return r.map(x=>String(x.titulo).toLowerCase()+x.anio).sort().join()==='cien anios de soledad1967,ficciones1944,pedro paramo1955,rayuela1963'?'':'La tabla debe tener 4 libros: Rayuela y los tres nuevos, con sus años.'}},
-{g:'Insertar y consultar',t:'SELECT: elegir columnas',setup:LB,
-h:`<code>SELECT columnas FROM tabla;</code> consulta los datos. <code>*</code> significa todas las columnas; también podés elegir columnas separadas por coma y ponerles otro nombre con <code>AS</code>. La tabla <code>libros</code> tiene 4 libros.`,
-k:`Mostrá solo las columnas <code>titulo</code> y <code>anio</code> de todos los libros.`,p:`Escribí los nombres de las columnas en lugar del asterisco.`,
-c:()=>{const l=S.last;return!l?'Ejecutá primero tu consulta con SELECT.':l.h.join()!=='titulo,anio'?'La consulta debe mostrar solo titulo y anio, en ese orden.':l.n===4?'':'Deben aparecer los 4 libros.'}},
-{g:'Insertar y consultar',t:'SELECT con WHERE',setup:LB,
-h:`<code>WHERE</code> filtra las filas: <code>SELECT * FROM libros WHERE anio = 1944;</code>. Operadores: <code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>LIKE</code> (con <code>%</code> como comodín) e <code>IS NULL</code>; se combinan con <code>AND</code> y <code>OR</code>.`,
-k:`Mostrá los libros publicados después de 1950.`,p:`El operador es <code>&gt;</code> y el número va sin comillas.`,
-c:()=>{const l=S.last;return!l?'Ejecutá primero tu consulta con SELECT.':l.n===3&&l.rows.every(r=>r.anio>1950)?'':'La consulta debe devolver solo los libros posteriores a 1950 (son 3).'}},
-{g:'Insertar y consultar',t:'ORDER BY y LIMIT',setup:LB,
-h:`<code>ORDER BY columna [ASC|DESC]</code> ordena el resultado y <code>LIMIT n</code> se queda con las primeras n filas. Van al final de la consulta: <code>SELECT * FROM libros ORDER BY anio DESC LIMIT 1;</code>.`,
-k:`Mostrá los 2 libros más antiguos (los de menor anio), del más antiguo al más reciente.`,p:`ORDER BY anio sin DESC ordena de menor a mayor.`,
-c:()=>{const l=S.last;return!l?'Ejecutá primero tu consulta con SELECT.':l.rows.map(r=>r.anio).join()==='1944,1955'?'':'Deben aparecer 2 libros ordenados por anio ascendente: 1944 y 1955.'}}];
+{g:'Insertar datos',t:'INSERT: sin lista de columnas',setup:DB0+T1,
+h:`<code>INSERT INTO tabla VALUES (valor1, valor2, ...);</code> inserta una fila con un valor para cada columna, en el mismo orden del <code>CREATE TABLE</code>. El texto va entre comillas simples. En una columna <code>AUTO_INCREMENT</code> se escribe <code>0</code> y MySQL asigna el número que corresponde. La base en uso es <code>instituto</code>, con las tablas asignatura, profesor y alumno, todavía vacías.`,
+k:`Insertar en <code>asignatura</code> las materias <code>Mate</code> y <code>BD</code>, usando <code>0</code> como código.`,p:`Cada fila va entre paréntesis y las filas se separan con coma. Verificar con <code>SELECT * FROM asignatura;</code>. Si se repite un código ya usado, MySQL responde con el error 1062 (clave primaria duplicada).`,
+c:()=>RW('asignatura').map(x=>x.cod_asig+String(x.nombre).toLowerCase()).join()==='1mate,2bd'?'':'La tabla asignatura debe tener 2 filas: 1 Mate y 2 BD.'},
+{g:'Insertar datos',t:'INSERT: con lista de columnas',setup:DB0+T1+D1,
+h:`La segunda forma indica las columnas: <code>INSERT INTO tabla (col1, col2) VALUES (...), (...);</code>. Sirve cuando no se quiere dar valor a todas las columnas (por ejemplo, el código AUTO_INCREMENT) y permite insertar varias filas juntas. Si una columna es clave foránea, el valor tiene que existir en la tabla donde es clave primaria. Ya están cargadas las 6 asignaturas.`,
+k:`Insertar en <code>profesor</code> a <code>Daniel Perez</code> (asignatura 1, ingreso 1995) y a <code>Sofia Mendez</code> (asignatura 5, ingreso 2003), sin indicar cod_prof.`,p:`Las columnas a indicar son nombre, apellido, cod_asig y anio_ingreso. Probar después con una asignatura que no existe (por ejemplo 9) y observar el error 1452.`,
+c:()=>RW('profesor').map(x=>(x.nombre+x.apellido).toLowerCase()+x.cod_asig+x.anio_ingreso).sort().join()==='danielperez11995,sofiamendez52003'?'':'La tabla profesor debe tener solo a Daniel Perez (1, 1995) y a Sofia Mendez (5, 2003).'},
+{g:'SELECT y condiciones',t:'SELECT: proyección',setup:ALL,
+h:`<code>SELECT {columnas | *} FROM tabla [WHERE condición];</code> Elegir qué columnas mostrar se llama <b>proyección</b>: se escriben después del SELECT, separadas por coma; con <code>*</code> se muestran todas. Las tablas <code>profesor</code>, <code>asignatura</code> y <code>alumno</code> ya tienen datos.`,
+k:`Mostrar los nombres y apellidos de todos los profesores.`,p:`Las columnas son nombre y apellido, separadas por coma.`,
+c:CH(l=>l.h.join().toLowerCase()==='nombre,apellido'&&l.n===8,'Deben aparecer nombre y apellido de los 8 profesores.')},
+{g:'SELECT y condiciones',t:'Test de comparación',setup:ALL,
+h:`El <b>test de comparación</b> es <code>columna operador valor</code>, con <code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code> o <code>&gt;=</code>. Ejemplo: <code>WHERE anio_ingreso &gt; 2000</code>.`,
+k:`Mostrar nombre y apellido de los profesores cuyo código de asignatura es 5.`,p:`El número va sin comillas.`,
+c:CH(l=>l.h.join().toLowerCase()==='nombre,apellido'&&l.n===2&&l.raw.every(r=>r.cod_asig===5),'Deben aparecer nombre y apellido de los 2 profesores de la asignatura 5.')},
+{g:'SELECT y condiciones',t:'Test de rango: BETWEEN',setup:ALL,
+h:`El <b>test de rango</b> es <code>columna [NOT] BETWEEN valor1 AND valor2</code>. Incluye los dos extremos.`,
+k:`Mostrar nombre y apellido de los profesores que ingresaron entre 1990 y 2000.`,p:`<code>BETWEEN 1990 AND 2000</code> equivale a mayor o igual a 1990 y menor o igual a 2000.`,
+c:CH(l=>l.n===5&&l.raw.every(r=>r.anio_ingreso>=1990&&r.anio_ingreso<=2000),'Deben aparecer los 5 profesores que ingresaron entre 1990 y 2000.')},
+{g:'SELECT y condiciones',t:'Test de pertenencia: IN',setup:ALL,
+h:`El <b>test de pertenencia a un conjunto</b> es <code>columna [NOT] IN (valor1, valor2, ...)</code>: es verdadero si el valor está en la lista.`,
+k:`Mostrar todos los datos de los profesores cuyo código de asignatura es 1 o 5.`,p:`Para ver todos los datos se usa <code>*</code>.`,
+c:CH(l=>l.n===4&&l.h.length===5&&l.raw.every(r=>r.cod_asig===1||r.cod_asig===5),'Deben aparecer todas las columnas de los 4 profesores de las asignaturas 1 y 5.')},
+{g:'SELECT y condiciones',t:'Valores nulos: IS NULL',setup:ALL,
+h:`Una condición con una columna nula no da verdadero ni falso, sino <b>NULL</b>, y el WHERE solo deja pasar las filas verdaderas. Por eso con <code>=</code> no se puede preguntar por NULL: hay que usar <code>columna IS [NOT] NULL</code>.`,
+k:`Mostrar todos los datos de los profesores que no tienen código de asignatura.`,p:`Probar primero con <code>WHERE cod_asig = NULL</code> y observar qué pasa.`,
+c:CH(l=>l.n===1&&l.h.length===5&&l.raw[0].cod_asig===null,'Debe aparecer solo el profesor sin asignatura, con todas sus columnas.')},
+{g:'SELECT y condiciones',t:'Patrones: LIKE',setup:ALL,
+h:`El <b>test de patrón</b> es <code>columna [NOT] LIKE 'patrón'</code>. Comodines: <code>_</code> es un carácter cualquiera y <code>%</code> son cero o más caracteres. Ejemplo: <code>LIKE 'M%'</code> (empieza con M).`,
+k:`Mostrar los nombres de los profesores que comienzan con D.`,p:`El patrón es la letra seguida del comodín <code>%</code>.`,
+c:CH(l=>l.n===3&&l.raw.every(r=>/^d/i.test(r.nombre)),'Deben aparecer los 3 profesores cuyo nombre empieza con D.')},
+{g:'SELECT y condiciones',t:'Operadores lógicos y NULL',setup:ALL,
+h:`Las condiciones se combinan con <code>AND</code>, <code>OR</code> y <code>NOT</code>, y pueden dar verdadero, falso o NULL: <code>TRUE AND NULL</code> da NULL, pero <code>TRUE OR NULL</code> da TRUE. Se pueden agrupar con paréntesis.`,
+k:`Mostrar todos los datos de los profesores cuya asignatura no sea la 1, incluyendo al profesor que no tiene asignatura.`,p:`Con <code>cod_asig &lt;&gt; 1</code> solo, el profesor con asignatura NULL queda afuera. Sumar otra condición con OR.`,
+c:CH(l=>l.n===6&&l.raw.some(r=>r.cod_asig===null)&&l.raw.every(r=>r.cod_asig!==1),'Deben aparecer los 6 profesores que no son de la asignatura 1, incluido el que tiene asignatura NULL.')},
+{g:'Más opciones de SELECT',t:'DISTINCT',setup:ALL,
+h:`<code>SELECT DISTINCT</code> elimina del resultado las filas repetidas.`,
+k:`Mostrar los años de ingreso de los profesores, sin repetir ninguno.`,p:`Comparar el resultado con y sin DISTINCT.`,
+c:CH(l=>l.h.join().toLowerCase()==='anio_ingreso'&&l.n===7,'Debe aparecer solo anio_ingreso, con 7 valores distintos.')},
+{g:'Más opciones de SELECT',t:'ORDER BY con varias columnas',setup:ALL,
+h:`<code>ORDER BY col1 [ASC|DESC], col2 [ASC|DESC]</code> ordena el resultado por una o varias columnas; si dos filas coinciden en la primera, desempata la segunda. Por defecto es ascendente (ASC). No cambia el orden de la tabla, solo el de la visualización.`,
+k:`Mostrar cédula, nombre y apellido de los alumnos ordenados por nombre y, si coincide, por apellido de la Z a la A.`,p:`<code>ORDER BY nombre, apellido DESC</code>`,
+c:CH(l=>l.raw.map(r=>r.cedula).join()==='33333333,11111111,22222222,44444444,55555555,66666666','Orden esperado: por nombre ascendente y, entre las dos Ana, Zeballos antes que Gomez.')},
+{g:'Más opciones de SELECT',t:'LIMIT y OFFSET',setup:ALL,
+h:`<code>LIMIT cantidad</code> muestra solo las primeras filas y <code>OFFSET salto</code> se saltea esa cantidad antes de empezar. Van al final, después del ORDER BY.`,
+k:`Mostrar los datos de los alumnos ordenados por apellido de la A a la Z, saltando el primero y mostrando los tres siguientes.`,p:`Saltar 1 y mostrar 3: <code>LIMIT 3 OFFSET 1</code>.`,
+c:CH(l=>l.raw.map(r=>r.cedula).join()==='55555555,66666666,11111111','Deben aparecer Benitez, Ferrer y Gomez: se saltea Acosta y se muestran 3.')}];
 function nav(){const op=new Set([...document.querySelectorAll('#nav details[open]')].map(d=>d.dataset.g));op.add(L[cur].g);const G={};L.forEach((l,i)=>(G[l.g]=G[l.g]||[]).push(i));
 $('#nav').innerHTML=Object.keys(G).map(g=>`<details data-g="${g}"${op.has(g)?' open':''}><summary>${g}<span>${G[g].filter(i=>done.has(i)).length}/${G[g].length}</span></summary>${G[g].map(i=>`<button data-i="${i}" class="${i==cur?'on ':''}${done.has(i)?'dn':''}">${i+1}. ${L[i].t}</button>`).join('')}</details>`).join('')}
-function load(i){cur=i;const l=L[i];S=fresh();run(l.setup,1);$('#ti').textContent=l.t;$('#ex').innerHTML=l.h;$('#tk').innerHTML='<b>Tu tarea:</b> '+l.k;$('#hn').innerHTML=l.p;$('#ed').value='';$('#con').innerHTML='';$('#msg').className='';$('#nx').hidden=true;out('c','Servidor MySQL simulado. Escribí tus comandos y presioná Ejecutar.');nav()}
+function load(i){cur=i;const l=L[i];S=fresh();run(l.setup,1);$('#ti').textContent=l.t;$('#ex').innerHTML=l.h;$('#tk').innerHTML='<b>Tarea:</b> '+l.k;$('#hn').innerHTML=l.p;$('#ed').value='';$('#con').innerHTML='';$('#msg').className='';$('#nx').hidden=true;out('c','Servidor MySQL simulado. Escribir los comandos y presionar Ejecutar.');nav()}
 function save(){if(ME)return;try{localStorage.setItem('mj-done',JSON.stringify([...done]))}catch(e){}}
 $('#run').onclick=()=>{run($('#ed').value)};
 $('#ed').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();run($('#ed').value)}};
