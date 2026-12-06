@@ -56,7 +56,7 @@ textarea:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-
 <div class="bar"><button class="p" id="run">Ejecutar (Ctrl+Enter)</button><button class="v" id="ver">Verificar</button><button id="rst">Reiniciar lección</button><button id="nx" hidden>Siguiente lección</button></div>
 <div id="con" aria-live="polite"></div>
 <div id="msg" role="status"></div>
-<div class="note">Simulador didáctico: cubre bases de datos, tablas, ALTER TABLE, claves, INSERT y SELECT (con WHERE, BETWEEN, IN, LIKE, IS NULL, DISTINCT, ORDER BY y LIMIT), con los mismos mensajes de error que MySQL. Todo ocurre en el navegador.</div>
+<div class="note">Simulador didáctico: cubre bases de datos, tablas, ALTER TABLE, claves, INSERT, UPDATE y SELECT (condiciones, DISTINCT, ORDER BY, LIMIT, funciones agregadas, cálculos, fechas y textos, GROUP BY, HAVING y consultas de varias tablas con JOIN), con los mismos mensajes de error que MySQL. Todo ocurre en el navegador.</div>
 </main>
 </div>
 <div id="who"><div class="card"><h2>Elegir el nombre</h2><label>Grupo<select id="wg"></select></label><label>Nombre<select id="wn"></select></label><div class="bar"><button class="p" id="wgo">Entrar</button></div></div></div>
@@ -124,7 +124,7 @@ for(const c of t)if(c.uq&&!c.pk&&r[c.n]!==null&&all().some(y=>y[c.n]===r[c.n]))r
 for(const f of t.fk||[]){const rt=f.t===m[1]?t:S.dbs[S.cur][f.t];if(r[f.c]!==null&&!(rt&&rt.rows.some(y=>y[f.r]===r[f.c])))return er(1452,'23000',`Cannot add or update a child row: a foreign key constraint fails (${S.cur}.${m[1]}, CONSTRAINT ${m[1]}_ibfk_1 FOREIGN KEY (${f.c}) REFERENCES ${f.t} (${f.r}))`)}
 add.push(r)}
 t.rows.push(...add);return ok(`Query OK, ${add.length} row${add.length==1?'':'s'} affected (0.01 sec)`+(add.length>1?`\nRecords: ${add.length}  Duplicates: 0  Warnings: 0`:''))}
-if(/^select\b/i.test(u)){const T0=lex(st);if(!T0)return syn(st);try{return sel(P(st,T0))}catch(e){if(e&&e.k)return e;if(e===SYN)return syn(st);throw e}}
+if(/^(select|update)\b/i.test(u)){const T0=lex(st);if(!T0)return syn(st);try{return(/^update/i.test(u)?upd:sel)(P(st,T0))}catch(e){if(e&&e.k)return e;if(e===SYN)return syn(st);throw e}}
 if(m=u.match(R('^rename table '+I+' to '+I+'$'))||u.match(R('^alter table '+I+' rename (?:to|as) '+I+'$'))){if(!S.cur)return nodb();const db=S.dbs[S.cur];
 if(!db[m[1]])return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);if(db[m[2]])return er(1050,'42S01',`Table '${m[2]}' already exists`);db[m[2]]=db[m[1]];delete db[m[1]];return ok('Query OK, 0 rows affected (0.02 sec)')}
 if(m=u.match(R('^alter table '+I+' (add|drop|modify)(?: column)? (.*)$'))){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]],a=m[2].toLowerCase(),x=m[3];
@@ -164,7 +164,7 @@ function prim(){const t=T[i];if(!t)bad();
 if(t.k==='n'||t.k==='s'){i++;return['lit',t.v]}
 if(op('(')){i++;const a=or();if(!op(')'))bad();i++;return a}
 if(t.k==='i'){const u=t.v.toUpperCase();if(!t.q&&u==='NULL'){i++;return['lit',null]}if(!t.q&&(u==='TRUE'||u==='FALSE')){i++;return['lit',u==='TRUE'?1:0]}
-i++;if(op('(')){i++;const a=[];if(op('*')){i++;a.push(['star'])}else if(!op(')')){a.push(or());while(op(',')){i++;a.push(or())}}if(!op(')'))bad();i++;return['call',t.v,a]}
+i++;if(op('(')){i++;const a=[];let ds=false;if(op('*')){i++;a.push(['star'])}else if(!op(')')){if(kw('DISTINCT')){i++;ds=true}a.push(or());while(op(',')){i++;a.push(or())}}if(!op(')'))bad();i++;return['call',t.v,a,ds]}
 if(op('.')&&T[i+1]&&T[i+1].k==='i'){i++;return['col',T[i++].v,t.v]}return['col',t.v]}
 bad()}
 return{T,src,or,kw,op,pk:()=>T[i],nx:()=>{i++},pos:()=>i,end:()=>i>=T.length}}
@@ -182,30 +182,116 @@ case'between':{const a=evx(n[1],c),l=evx(n[2],c),h=evx(n[3],c);if(a===null||l===
 case'in':{const a=evx(n[1],c);if(a===null)return null;const v=n[2].map(x=>evx(x,c));if(v.some(x=>x!==null&&cp(a,x)==0))return!n[3];return v.includes(null)?null:!!n[3]}
 case'like':{const a=evx(n[1],c),p=evx(n[2],c);if(a===null||p===null)return null;const r=new RegExp('^'+String(p).replace(/[^\w%_ ]/g,'.').replace(/%/g,'.*').replace(/_/g,'.')+'$','i').test(String(a));return n[3]?!r:r}
 case'ar':{const a=evx(n[2],c),b=evx(n[3],c);if(a===null||b===null)return null;const x=+a||0,y=+b||0;return n[1]==='+'?x+y:n[1]==='-'?x-y:n[1]==='*'?x*y:y===0?null:x/y}
-case'call':throw er(1305,'42000',`FUNCTION ${S.cur}.${n[1]} does not exist`)}}
+case'call':return fcall(n,c)}}
+/* Funciones: las agregadas (COUNT, SUM, AVG, MAX, MIN) trabajan sobre el grupo (c.grp); las demás, sobre la fila */
+const AGG=['COUNT','SUM','AVG','MAX','MIN'];
+const esAgg=n=>n[0]==='call'&&AGG.includes(n[1].toUpperCase());
+const tieneAgg=n=>Array.isArray(n)&&(esAgg(n)||n.slice(1).some(x=>Array.isArray(x)&&(typeof x[0]==='string'?tieneAgg(x):x.some(tieneAgg))));
+const fecha=v=>{const m=String(v==null?'':v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);return m?{y:+m[1],m:+m[2],d:+m[3]}:null};
+const p2=x=>String(x).padStart(2,'0');
+function fcall(n,c){const f=n[1].toUpperCase(),a=n[2],ds=n[3];
+if(AGG.includes(f)){if(!c.grp)throw er(1111,'HY000','Invalid use of group function');
+ if(f==='COUNT'&&a[0]&&a[0][0]==='star')return c.grp.length;
+ if(a.length!==1||a[0][0]==='star')throw er(1064,'42000','You have an error in your SQL syntax near \''+n[1]+'\'');
+ let v=c.grp.map(g=>evx(a[0],g)).filter(x=>x!==null);
+ if(ds){const s=new Set();v=v.filter(x=>{const k=typeof x==='string'?x.toLowerCase():x;return s.has(k)?false:(s.add(k),true)})}
+ if(f==='COUNT')return v.length;if(!v.length)return null;
+ if(f==='SUM')return v.reduce((s,x)=>s+(+x||0),0);if(f==='AVG')return v.reduce((s,x)=>s+(+x||0),0)/v.length;
+ return v.reduce((m,x)=>m===undefined||cp(x,m)*(f==='MAX'?1:-1)>0?x:m,undefined)}
+const v=a.map(x=>x[0]==='star'?null:evx(x,c));
+const need=k=>{if(v.length!==k)throw er(1582,'42000',`Incorrect parameter count in the call to native function '${n[1]}'`)};
+switch(f){
+case'ROUND':{if(v.length<1||v.length>2)need(2);if(v[0]===null)return null;const d=v.length>1?+v[1]||0:0,k=10**d;return Math.round((+v[0]||0)*k+(v[0]<0?-1e-9:1e-9))/k}
+case'YEAR':case'MONTH':case'DAY':{need(1);const d=fecha(v[0]);return d?(f==='YEAR'?d.y:f==='MONTH'?d.m:d.d):null}
+case'NOW':{need(0);const d=new Date();return`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`}
+case'CURDATE':{need(0);const d=new Date();return`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`}
+case'UPPER':case'UCASE':need(1);return v[0]===null?null:String(v[0]).toUpperCase();
+case'LOWER':case'LCASE':need(1);return v[0]===null?null:String(v[0]).toLowerCase();
+case'CONCAT':return v.some(x=>x===null)?null:v.join('');
+case'LENGTH':need(1);return v[0]===null?null:String(v[0]).length}
+throw er(1305,'42000',`FUNCTION ${S.cur}.${n[1]} does not exist`)}
 const walk=(n,f)=>{if(n[0]==='col')f(n);else for(const x of n.slice(1))if(Array.isArray(x))typeof x[0]==='string'?walk(x,f):x.forEach(y=>walk(y,f))};
+/* SELECT: una o varias tablas (con coma o con JOIN), WHERE, GROUP BY, HAVING, ORDER BY, LIMIT/OFFSET */
+const RES=['WHERE','GROUP','HAVING','ORDER','LIMIT','OFFSET','INNER','LEFT','RIGHT','JOIN','ON','CROSS','OUTER','AS','SET'];
+function tref(p){const t=p.pk();if(!t||t.k!=='i')throw SYN;p.nx();let al=t.v;
+ if(p.kw('AS')){p.nx();const a=p.pk();if(!a||a.k!=='i')throw SYN;al=a.v;p.nx()}
+ else{const a=p.pk();if(a&&a.k==='i'&&(a.q||!RES.includes(a.v.toUpperCase()))){al=a.v;p.nx()}}
+ if(!S.cur)throw er(1046,'3D000','No database selected');
+ const tb=S.dbs[S.cur][t.v];if(!tb)throw er(1146,'42S02',`Table '${S.cur}.${t.v}' doesn't exist`);return{n:t.v,al,t:tb}}
 function sel(p){p.nx();let dis=false;if(p.kw('DISTINCT')){p.nx();dis=true}
-const it=[];for(;;){if(p.op('*')){p.nx();it.push({star:1})}else{const a=p.pos(),e=p.or(),b=p.pos();let h=p.src.slice(p.T[a].p,p.T[b-1].e);if(p.kw('AS')){p.nx();const t=p.pk();if(!t||t.k!=='i')throw SYN;h=t.v;p.nx()}it.push({e,h})}if(p.op(',')){p.nx();continue}break}
-if(!p.kw('FROM'))throw SYN;p.nx();const tn=p.pk();if(!tn||tn.k!=='i')throw SYN;p.nx();
-let wh=null,ob=[],lim=null,off=0;
+const it=[];for(;;){if(p.op('*')){p.nx();it.push({star:1})}else{const a=p.pos(),e=p.or(),b=p.pos();let h=p.src.slice(p.T[a].p,p.T[b-1].e);if(p.kw('AS')){p.nx();const t=p.pk();if(!t||(t.k!=='i'&&t.k!=='s'))throw SYN;h=t.v;p.nx()}else{const t=p.pk();if(t&&(t.k==='s'||(t.k==='i'&&(t.q||![...RES,'FROM'].includes(t.v.toUpperCase()))))){h=t.v;p.nx()}}it.push({e,h})}if(p.op(',')){p.nx();continue}break}
+if(!p.kw('FROM'))throw SYN;p.nx();
+const src=[tref(p)],jn=[];
+for(;;){if(p.op(',')){p.nx();src.push(tref(p));jn.push({k:'cross'});continue}
+ let k=null;if(p.kw('INNER')){p.nx();k='inner'}else if(p.kw('LEFT')){p.nx();k='left';if(p.kw('OUTER'))p.nx()}else if(p.kw('RIGHT')){p.nx();k='right';if(p.kw('OUTER'))p.nx()}else if(p.kw('CROSS')){p.nx();k='cross'}
+ if(p.kw('JOIN')){p.nx();k=k||'inner'}else if(k)throw SYN;else break;
+ src.push(tref(p));let on=null;if(p.kw('ON')){p.nx();on=p.or()}else if(k!=='cross')throw SYN;jn.push({k,on})}
+let wh=null,gb=[],hv=null,ob=[],lim=null,off=0;
 if(p.kw('WHERE')){p.nx();wh=p.or()}
+if(p.kw('GROUP')){p.nx();if(!p.kw('BY'))throw SYN;p.nx();for(;;){gb.push(p.or());if(p.op(',')){p.nx();continue}break}}
+if(p.kw('HAVING')){p.nx();hv=p.or()}
 if(p.kw('ORDER')){p.nx();if(!p.kw('BY'))throw SYN;p.nx();for(;;){const e=p.or();let d=1;if(p.kw('DESC')){p.nx();d=-1}else if(p.kw('ASC'))p.nx();ob.push([e,d]);if(p.op(',')){p.nx();continue}break}}
 if(p.kw('LIMIT')){p.nx();const n=p.pk();if(!n||n.k!=='n')throw SYN;lim=n.v;p.nx();if(p.kw('OFFSET')){p.nx();const o=p.pk();if(!o||o.k!=='n')throw SYN;off=o.v;p.nx()}}
 if(!p.end())throw SYN;
-if(!S.cur)return er(1046,'3D000','No database selected');
-const t=S.dbs[S.cur][tn.v];if(!t)return er(1146,'42S02',`Table '${S.cur}.${tn.v}' doesn't exist`);
-const ck=w=>n=>{if(!t.some(c=>c.n.toLowerCase()===n[1].toLowerCase()))throw er(1054,'42S22',`Unknown column '${n[1]}' in '${w}'`)};
-it.forEach(x=>x.e&&walk(x.e,ck('field list')));if(wh)walk(wh,ck('where clause'));ob.forEach(o=>walk(o[0],ck('order clause')));
-const g=r=>({get:n=>r[t.find(c=>c.n.toLowerCase()===n.toLowerCase()).n]});
-let rows=t.rows.slice();if(wh)rows=rows.filter(r=>{const v=evx(wh,g(r));return v===true||(typeof v==='number'&&v!==0)});
-if(ob.length)rows.sort((a,b)=>{for(const[e,d]of ob){const x=evx(e,g(a)),y=evx(e,g(b)),c=x===y?0:x===null?-1:y===null?1:cp(x,y);if(c)return c*d}return 0});
-const hd=[],ex2=[];it.forEach(x=>x.star?t.forEach(c=>{hd.push(c.n);ex2.push(['col',c.n])}):(hd.push(x.h),ex2.push(x.e)));
-if(it.length==1&&it[0].e&&it[0].e[0]==='call'&&/^count$/i.test(it[0].e[1])){S.last={h:hd,n:1,raw:[],out:[[rows.length]]};return ok(tbl(hd,[[rows.length]]))}
-let R2=rows.map(r=>({r,o:ex2.map(e=>{const v=evx(e,g(r));return typeof v==='boolean'?+v:v})}));
+const seen=new Set();for(const x of src){const k=x.al.toLowerCase();if(seen.has(k))throw er(1066,'42000',`Not unique table/alias: '${x.al}'`);seen.add(k)}
+// resolver nombres de columna: «tabla.columna» o «columna» (si está en más de una tabla, es ambigua)
+const colDe=(x,n)=>x.t.find(c=>c.n.toLowerCase()===String(n).toLowerCase());
+const alias={};it.forEach(x=>{if(x.e)alias[String(x.h).toLowerCase()]=x});
+function donde(n,q,w,conAlias){if(q){const x=src.find(s=>s.al.toLowerCase()===q.toLowerCase());if(!x||!colDe(x,n))throw er(1054,'42S22',`Unknown column '${q}.${n}' in '${w}'`);return[x,colDe(x,n)]}
+ const xs=src.filter(s=>colDe(s,n));if(xs.length>1)throw er(1052,'23000',`Column '${n}' in ${w} is ambiguous`);
+ if(!xs.length){if(conAlias&&alias[String(n).toLowerCase()])return null;throw er(1054,'42S22',`Unknown column '${n}' in '${w}'`)}return[xs[0],colDe(xs[0],n)]}
+it.forEach(x=>x.e&&walk(x.e,c=>donde(c[1],c[2],'field list')));if(wh)walk(wh,c=>donde(c[1],c[2],'where clause'));
+jn.forEach(j=>j.on&&walk(j.on,c=>donde(c[1],c[2],'on clause')));gb.forEach(e=>walk(e,c=>donde(c[1],c[2],'group statement',1)));
+if(hv)walk(hv,c=>donde(c[1],c[2],'having clause',1));ob.forEach(o=>walk(o[0],c=>donde(c[1],c[2],'order clause',1)));
+if(wh&&tieneAgg(wh))throw er(1111,'HY000','Invalid use of group function');
+// filas combinadas: un objeto { alias: fila | null }
+const vacia=x=>Object.fromEntries(x.t.map(c=>[c.n,null]));
+let rows=src[0].t.rows.map(r=>({[src[0].al.toLowerCase()]:r}));
+src.slice(1).forEach((x,k)=>{const j=jn[k],K=x.al.toLowerCase(),R=x.t.rows,o=[];
+ const okOn=c=>!j.on||tb(evx(j.on,ctx(c)))===true;
+ if(j.k==='right'){R.forEach(r=>{let any=false;rows.forEach(a=>{const c={...a,[K]:r};if(okOn(c)){o.push(c);any=true}});if(!any){const c={[K]:r};src.slice(0,k+1).forEach(y=>c[y.al.toLowerCase()]=null);o.push(c)}})}
+ else rows.forEach(a=>{let any=false;R.forEach(r=>{const c={...a,[K]:r};if(okOn(c)){o.push(c);any=true}});if(!any&&j.k==='left')o.push({...a,[K]:null})});
+ rows=o});
+function ctx(c,extra){return{get:(n,q)=>{if(extra&&!q){const k=String(n).toLowerCase();if(extra.al&&k in extra.al&&!src.some(s=>colDe(s,n)))return extra.al[k]}
+ const d=donde(n,q,'field list');const r=c[d[0].al.toLowerCase()];return r?r[d[1].n]:null},grp:extra&&extra.grp}}
+if(wh)rows=rows.filter(r=>{const v=evx(wh,ctx(r));return v===true||(typeof v==='number'&&v!==0)});
+const hd=[],ex2=[];it.forEach(x=>x.star?src.forEach(s=>s.t.forEach(c=>{hd.push(c.n);ex2.push(['col',c.n,s.al])})):(hd.push(x.h),ex2.push(x.e)));
+const agr=gb.length||it.some(x=>x.e&&tieneAgg(x.e))||(hv&&tieneAgg(hv));
+const plano=r=>{if(src.length===1)return r[src[0].al.toLowerCase()];const o={};src.forEach(s=>{const f=r[s.al.toLowerCase()]||vacia(s);for(const k in f)if(!(k in o))o[k]=f[k]});return o};
+let R2;
+if(agr){
+ // only_full_group_by: lo que no es una función agregada tiene que estar en el GROUP BY
+ const gtxt=gb.map(e=>JSON.stringify(e).toLowerCase());
+ const suelta=e=>{let mal=null;const ver=n=>{if(!Array.isArray(n)||mal)return;if(esAgg(n))return;if(gtxt.includes(JSON.stringify(n).toLowerCase()))return;if(n[0]==='col'){mal=n;return}n.slice(1).forEach(x=>Array.isArray(x)&&(typeof x[0]==='string'?ver(x):x.forEach(ver)))};ver(e);return mal};
+ for(let k=0;k<ex2.length;k++){const m=suelta(ex2[k]);if(m){const nom=(m[2]?m[2]+'.':'')+m[1];
+  if(!gb.length)throw er(1140,'42000',`In aggregated query without GROUP BY, expression #${k+1} of SELECT list contains nonaggregated column '${nom}'; this is incompatible with sql_mode=only_full_group_by`);
+  throw er(1055,'42000',`Expression #${k+1} of SELECT list is not in GROUP BY clause and contains nonaggregated column '${nom}' which is not functionally dependent on columns in GROUP BY clause; this is incompatible with sql_mode=only_full_group_by`)}}
+ const G=new Map();rows.forEach(r=>{const k=JSON.stringify(gb.map(e=>{const v=evx(e,ctx(r));return typeof v==='string'?v.toLowerCase():v}));if(!G.has(k))G.set(k,[]);G.get(k).push(r)});
+ if(!gb.length&&!G.size)G.set('[]',[]);
+ R2=[...G.values()].map(g=>{const base=g[0]||{},c=ctx(base,{grp:g.map(r=>ctx(r))});const o=ex2.map(e=>{const v=evx(e,c);return typeof v==='boolean'?+v:v});
+  const al={};it.forEach((x,i)=>{if(x.e)al[String(x.h).toLowerCase()]=o[i]});return{r:plano(base),o,c:ctx(base,{grp:g.map(r=>ctx(r)),al})}});
+ if(hv)R2=R2.filter(x=>{const v=evx(hv,x.c);return v===true||(typeof v==='number'&&v!==0)})}
+else R2=rows.map(r=>{const o=ex2.map(e=>{const v=evx(e,ctx(r));return typeof v==='boolean'?+v:v});const al={};it.forEach((x,i)=>{if(x.e)al[String(x.h).toLowerCase()]=o[i]});return{r:plano(r),o,c:ctx(r,{al})}});
+if(ob.length)R2.sort((a,b)=>{for(const[e,d]of ob){const x=evx(e,a.c),y=evx(e,b.c),c=x===y?0:x===null?-1:y===null?1:cp(x,y);if(c)return c*d}return 0});
 if(dis){const s=new Set();R2=R2.filter(x=>{const k=JSON.stringify(x.o);return s.has(k)?false:(s.add(k),true)})}
 R2=R2.slice(off,lim==null?undefined:off+lim);
-S.last={h:hd,n:R2.length,raw:R2.map(x=>x.r),out:R2.map(x=>x.o)};
-return ok(R2.length?tbl(hd,R2.map(x=>x.o.map(v=>v===null?'NULL':v))):'Empty set (0.00 sec)')}
+const fmt=v=>v===null?'NULL':typeof v==='number'&&!Number.isInteger(v)?String(+v.toFixed(4)):v;
+S.last={h:hd,n:R2.length,raw:R2.map(x=>x.r),out:R2.map(x=>x.o),sql:p.src,join:jn.map(j=>j.k)};
+return ok(R2.length?tbl(hd,R2.map(x=>x.o.map(fmt))):'Empty set (0.00 sec)')}
+/* UPDATE tabla SET col = expresión [, ...] [WHERE condición] */
+function upd(p){p.nx();const t0=p.pk();if(!t0||t0.k!=='i')throw SYN;p.nx();if(!p.kw('SET'))throw SYN;p.nx();
+if(!S.cur)return er(1046,'3D000','No database selected');const t=S.dbs[S.cur][t0.v];if(!t)return er(1146,'42S02',`Table '${S.cur}.${t0.v}' doesn't exist`);
+const sets=[];for(;;){const c=p.pk();if(!c||c.k!=='i')throw SYN;p.nx();if(!p.op('='))throw SYN;p.nx();sets.push([c.v,p.or()]);if(p.op(',')){p.nx();continue}break}
+let wh=null;if(p.kw('WHERE')){p.nx();wh=p.or()}if(!p.end())throw SYN;
+const col=n=>t.find(c=>c.n.toLowerCase()===String(n).toLowerCase());
+for(const[c,e]of sets){if(!col(c))return er(1054,'42S22',`Unknown column '${c}' in 'field list'`);let m=null;walk(e,x=>{if(!m&&!col(x[1]))m=x});if(m)return er(1054,'42S22',`Unknown column '${m[1]}' in 'field list'`)}
+if(wh){let m=null;walk(wh,x=>{if(!m&&!col(x[1]))m=x});if(m)return er(1054,'42S22',`Unknown column '${m[1]}' in 'where clause'`)}
+const g=r=>({get:n=>r[col(n).n]});let hit=0,cam=0;
+for(const r of t.rows){if(wh){const v=evx(wh,g(r));if(!(v===true||(typeof v==='number'&&v!==0)))continue}hit++;
+ const nv=sets.map(([c,e])=>[col(c),evx(e,g(r))]);
+ for(const[c,v]of nv)if(v===null&&c.nn)return er(1048,'23000',`Column '${c.n}' cannot be null`);
+ let ch=false;for(const[c,v]of nv){let x=v;const dm=/^decimal\(\d+,(\d+)\)/.exec(c.t);if(x!==null&&/int/.test(c.t))x=Math.round(+x);else if(x!==null&&dm)x=+(+x).toFixed(+dm[1]);if(r[c.n]!==x){r[c.n]=x;ch=true}}if(ch)cam++}
+return ok(`Query OK, ${cam} row${cam==1?'':'s'} affected (0.01 sec)\nRows matched: ${hit}  Changed: ${cam}  Warnings: 0`)}
 function out(cls,t){const p=document.createElement('pre');p.className=cls;p.textContent=t;$('#con').appendChild(p);$('#con').scrollTop=1e9}
 function run(sql,quiet){for(const st of split(sql)){const r=ex(st);if(!quiet){out('c','mysql> '+st.replace(/\s+/g,' '));out(r.k,r.s)}}}
 const SB='create database biblioteca; use biblioteca;';
@@ -215,6 +301,10 @@ const D1="insert into asignatura values (1,'Mate'),(2,'BD'),(3,'Prog'),(4,'Histo
 const D2="insert into profesor values (1,'Daniel','Perez',1,1995),(2,'Sofia','Mendez',5,2003),(3,'Diego','Rios',2,1990),(4,'Linda','Casa',NULL,2010),(5,'Marcos','Silva',3,2000),(6,'Elena','Duarte',5,1998),(7,'Carlos','Sosa',1,2005),(8,'Dora','Pinto',2,1990);";
 const D3="insert into alumno values (11111111,'Ana','Gomez'),(22222222,'Beto','Lopez'),(33333333,'Ana','Zeballos'),(44444444,'Carla','Acosta'),(55555555,'Luis','Benitez'),(66666666,'Mara','Ferrer');";
 const ALL=DB0+T1+D1+D2+D3;
+// datos de los teóricos (DML-SQL 3.ª, 4.ª y 5.ª parte)
+const EMP="create database empresa; use empresa; create table empleado(numempl int primary key, nombre varchar(30) not null, apellido varchar(30) not null, feching date, coddep int, sexo char(1), fechnac date, salario decimal(10,2)); insert into empleado values (10,'CRISTINA','HERNANDEZ','1996-01-01',6,'M','1973-08-14',52750),(20,'MIGUEL','TAPIA','2003-10-10',6,'H','1988-02-02',41250),(30,'SALOME','KEMPES','2015-04-05',6,'M','1981-05-11',38250),(50,'JUAN','GARRIDO','1989-08-17',8,'H','1965-09-15',40175),(60,'ISIDRO','SUAREZ','2013-09-14',5,'H','1985-07-07',32250),(70,'EVA','PUENTE','2010-09-30',5,'M','1993-05-26',36170),(90,'ELENA','HERRANZ','2010-08-15',5,'M','1981-05-15',29452),(100,'TOMAS','SOLER','2014-06-19',4,'H','1996-12-18',26150);";
+const MAS="create database refugio; use refugio; create table mascotas(id_mascota int primary key, nombre varchar(30), especie char(1), sexo char(1), ubicacion int, estado char(1), precio int); insert into mascotas values (1,'Chispa','P','H',2,'A',1000),(2,'Sombra','G','M',7,'A',1300),(3,'Pipo','P','M',5,'A',1200),(4,'Dumbo','P','M',5,'A',1000),(5,'Blanca','P','H',2,'A',1300),(6,'Bruna','P','H',1,'B',1200),(7,'Dina','G','H',10,'B',2000),(8,'Miseria','G','M',7,'A',1400),(9,'Nikita','P','H',2,'A',1400),(10,'Fifo','G','M',7,'B',2000);";
+const ESC="create database escuela; use escuela; create table materias(ida int primary key, asignatura varchar(30) not null); create table profesores(ci int primary key, nombre varchar(30), apellido varchar(30), idasig int); insert into materias values (1,'Mate'),(2,'BD'),(3,'Prog'),(4,'Historia'),(5,'Proy'),(6,'Taller'); insert into profesores values (10101010,'Henry','Dículo',3),(11111111,'Esteban','Quito',1),(19999999,'Cody','Nero',5),(22222222,'Dolores','De Cabeza',1),(33333333,'Aldo','Lorido',2),(44444444,'Cindy','Nero',3),(55555555,'Coco','Drilo',2),(66666666,'Elsa','Pato',5),(77777777,'Helen','Chufe',2),(88888888,'Linda','Casa',NULL),(99999999,'Germán','Teca',1);";
 const RW=t=>((S.dbs.instituto||{})[t]||{}).rows||[];
 const CH=(f,m)=>()=>{const l=S.last;return!l?'Primero hay que ejecutar la consulta con SELECT.':f(l)?'':m};
 const L=[
@@ -328,7 +418,101 @@ c:CH(l=>l.raw.map(r=>r.cedula).join()==='33333333,11111111,22222222,44444444,555
 {g:'Más opciones de SELECT',t:'LIMIT y OFFSET',setup:ALL,
 h:`<code>LIMIT cantidad</code> muestra solo las primeras filas y <code>OFFSET salto</code> se saltea esa cantidad antes de empezar. Van al final, después del ORDER BY.`,
 k:`Mostrar los datos de los alumnos ordenados por apellido de la A a la Z, saltando el primero y mostrando los tres siguientes.`,p:`Saltar 1 y mostrar 3: <code>LIMIT 3 OFFSET 1</code>.`,
-c:CH(l=>l.raw.map(r=>r.cedula).join()==='55555555,66666666,11111111','Deben aparecer Benitez, Ferrer y Gomez: se saltea Acosta y se muestran 3.')}];
+c:CH(l=>l.raw.map(r=>r.cedula).join()==='55555555,66666666,11111111','Deben aparecer Benitez, Ferrer y Gomez: se saltea Acosta y se muestran 3.')},
+{g:'Funciones agregadas',t:'COUNT: contar filas',setup:EMP,
+h:`Las <b>funciones agregadas</b> hacen una operación sobre un conjunto de filas y devuelven un único valor: <code>COUNT</code> (cuenta), <code>SUM</code> (suma), <code>AVG</code> (promedio), <code>MAX</code> (máximo) y <code>MIN</code> (mínimo). <code>COUNT(*)</code> cuenta todas las filas. La base <code>empresa</code> ya está en uso, con la tabla <code>empleado</code>: numempl, nombre, apellido, feching (fecha de ingreso), coddep, sexo (M o H), fechnac y salario.`,
+k:`Contar la cantidad de empleados.`,p:`<code>SELECT COUNT(*) FROM empleado;</code>`,
+c:CH(l=>l.n===1&&l.out[0].length===1&&l.out[0][0]===8,'Debe aparecer un solo valor: la cantidad de empleados (8).')},
+{g:'Funciones agregadas',t:'Alias con AS',setup:EMP,
+h:`Para que el título de una columna del resultado no sea la función aplicada se usa un <b>alias</b>: se escribe <code>AS</code> y el nombre nuevo. Ejemplo: <code>SELECT COUNT(*) AS total FROM ...</code>. El alias solo cambia el título que se muestra, no la tabla.`,
+k:`Contar los empleados, con la columna del resultado titulada <code>CANTIDAD_EMP</code>.`,p:`<code>COUNT(*) AS CANTIDAD_EMP</code>`,
+c:CH(l=>l.n===1&&String(l.h[0]).toLowerCase()==='cantidad_emp'&&l.out[0][0]===8,'Debe aparecer la cantidad de empleados (8) con el título CANTIDAD_EMP.')},
+{g:'Funciones agregadas',t:'SUM: sumar',setup:EMP,
+h:`<code>SUM(columna)</code> suma los valores de la columna. Como todas las funciones agregadas, ignora los valores NULL.`,
+k:`Hallar el total de los salarios de los empleados, con el título <code>TOTAL_SUELDOS</code>.`,p:`<code>SUM(salario) AS TOTAL_SUELDOS</code>`,
+c:CH(l=>l.n===1&&String(l.h[0]).toLowerCase()==='total_sueldos'&&Math.abs(l.out[0][0]-296447)<0.01,'Debe aparecer el total de salarios (296447) con el título TOTAL_SUELDOS.')},
+{g:'Funciones agregadas',t:'AVG y ROUND',setup:EMP,
+h:`<code>AVG(columna)</code> calcula el promedio. Para elegir cuántos decimales se muestran se usa <code>ROUND(valor, cantidad_de_decimales)</code>. Se pueden combinar funciones en una expresión, como <code>ROUND(AVG(salario), 2)</code>, pero no se puede poner una función agregada dentro de otra.`,
+k:`Hallar el promedio de los salarios redondeado a 2 decimales, con el título <code>Promedio_Sueldo</code>.`,p:`Sin ROUND el promedio da 37055.875. Con <code>ROUND(AVG(salario), 2)</code> da 37055.88.`,
+c:CH(l=>l.n===1&&String(l.h[0]).toLowerCase()==='promedio_sueldo'&&Math.abs(l.out[0][0]-37055.88)<0.001,'Debe aparecer el promedio redondeado a 2 decimales (37055.88) con el título Promedio_Sueldo.')},
+{g:'Funciones agregadas',t:'MAX y MIN',setup:EMP,
+h:`<code>MAX(columna)</code> devuelve el valor más alto y <code>MIN(columna)</code>, el más bajo. Se pueden pedir varias funciones en la misma consulta, separadas por coma.`,
+k:`Mostrar en una sola consulta el salario más alto (título <code>Sueldo_Mayor</code>) y el más bajo (título <code>Sueldo_Menor</code>).`,p:`<code>SELECT MAX(salario) AS Sueldo_Mayor, MIN(salario) AS Sueldo_Menor FROM empleado;</code>`,
+c:CH(l=>l.n===1&&l.h.length===2&&l.h.map(x=>String(x).toLowerCase()).join()==='sueldo_mayor,sueldo_menor'&&+l.out[0][0]===52750&&+l.out[0][1]===26150,'Deben aparecer dos columnas, Sueldo_Mayor (52750) y Sueldo_Menor (26150).')},
+{g:'Funciones agregadas',t:'Agregadas con WHERE',setup:EMP,
+h:`Las funciones agregadas se combinan con <code>WHERE</code>: primero el WHERE elige las filas y después la función trabaja solo con esas. En la tabla, <code>sexo</code> es M para mujeres y H para hombres.`,
+k:`Contar la cantidad de empleadas mujeres, con el título <code>CANTIDAD_MUJERES</code>.`,p:`<code>WHERE sexo = 'M'</code>`,
+c:CH(l=>l.n===1&&String(l.h[0]).toLowerCase()==='cantidad_mujeres'&&l.out[0][0]===4,'Debe aparecer la cantidad de mujeres (4) con el título CANTIDAD_MUJERES.')},
+{g:'Funciones agregadas',t:'Agregadas con varias condiciones',setup:EMP,
+h:`En el WHERE se pueden combinar todas las condiciones que hagan falta con <code>AND</code> y <code>OR</code>; la función agregada trabaja solo con las filas que las cumplen.`,
+k:`Hallar el total de sueldos que se paga a los hombres que ganan menos de 40000, con el título <code>SUELDOS_HOMBRES</code>.`,p:`Dos condiciones unidas con AND: el sexo y el salario.`,
+c:CH(l=>l.n===1&&String(l.h[0]).toLowerCase()==='sueldos_hombres'&&Math.abs(l.out[0][0]-58400)<0.01,'Debe aparecer 58400 (los hombres que ganan menos de 40000) con el título SUELDOS_HOMBRES.')},
+{g:'Operadores aritméticos',t:'Calcular en el SELECT',setup:EMP,
+h:`Una <b>expresión aritmética</b> combina columnas y números con <code>+</code>, <code>-</code>, <code>*</code> y <code>/</code>. Se puede usar en el SELECT, en el WHERE y también en el UPDATE. En el SELECT, el cálculo solo se muestra: la tabla no cambia.`,
+k:`Mostrar el salario de cada empleado y cómo quedaría con un descuento de 1000 pesos, con el título <code>nuevoSalario</code>.`,p:`<code>SELECT salario, salario - 1000 AS nuevoSalario FROM empleado;</code>`,
+c:CH(l=>l.n===8&&l.h.length===2&&String(l.h[1]).toLowerCase()==='nuevosalario'&&l.out.every(r=>Math.abs(r[1]-(r[0]-1000))<0.01),'Deben aparecer las 8 filas con salario y nuevoSalario (el salario menos 1000).')},
+{g:'Operadores aritméticos',t:'UPDATE con un cálculo',setup:EMP,
+h:`<code>UPDATE tabla SET columna = expresión [WHERE condición];</code> cambia los datos guardados. La expresión puede usar el valor actual de la columna: <code>SET salario = salario - 1000</code>. Sin WHERE, el cambio se aplica a <b>todas</b> las filas.`,
+k:`Descontar 1000 pesos al salario de todos los empleados. Después ver los salarios con un SELECT.`,p:`Si se ejecuta dos veces, se descuenta dos veces. Con «Reiniciar lección» vuelven los datos originales.`,
+c:()=>{const t=((S.dbs.empresa||{}).empleado||{}).rows||[];const o={10:52750,20:41250,30:38250,50:40175,60:32250,70:36170,90:29452,100:26150};
+ if(t.length!==8)return 'La tabla empleado tiene que seguir con sus 8 filas.';const d=t.map(r=>o[r.numempl]-r.salario);
+ return d.every(x=>Math.abs(x-1000)<0.01)?'':d.every(x=>Math.abs(x)<0.01)?'Los salarios todavía no cambiaron: falta el UPDATE.':'Los salarios tienen que quedar 1000 pesos más bajos que los originales, en todas las filas (una sola vez).'}},
+{g:'Operadores aritméticos',t:'Calcular con WHERE',setup:EMP,
+h:`El cálculo del SELECT se combina con las condiciones del WHERE. Para un aumento del 10% se multiplica por 1.10.`,
+k:`Mostrar el salario actual y el salario aumentado un 10% (título <code>NuevoSalario</code>), solamente de los empleados que ganan menos de 35000.`,p:`<code>salario * 1.10 AS NuevoSalario</code> y <code>WHERE salario &lt; 35000</code>.`,
+c:CH(l=>l.n===3&&l.h.length===2&&String(l.h[1]).toLowerCase()==='nuevosalario'&&l.out.every(r=>r[0]<35000&&Math.abs(r[1]-r[0]*1.1)<0.01),'Deben aparecer los 3 empleados que ganan menos de 35000, con su salario y NuevoSalario (10% más).')},
+{g:'Funciones de fecha y texto',t:'YEAR, MONTH y DAY',setup:EMP,
+h:`MySQL trae funciones para las fechas: <code>YEAR(fecha)</code> devuelve el año, <code>MONTH(fecha)</code> el mes y <code>DAY(fecha)</code> el día. <code>NOW()</code> devuelve la fecha y la hora actuales. Se usan en el SELECT o en el WHERE.`,
+k:`Mostrar todos los datos de los empleados que ingresaron en el año 2010.`,p:`La fecha de ingreso es la columna <code>feching</code>: <code>WHERE YEAR(feching) = 2010</code>.`,
+c:CH(l=>l.n===2&&l.h.length===8&&l.raw.map(r=>r.numempl).sort((a,b)=>a-b).join()==='70,90','Deben aparecer todos los datos de los 2 empleados que ingresaron en 2010 (Eva y Elena).')},
+{g:'Funciones de fecha y texto',t:'Calcular la edad',setup:EMP,
+h:`Las funciones se pueden combinar con operadores. Por ejemplo, <code>YEAR(NOW()) - YEAR(fechnac)</code> resta el año de nacimiento al año actual: es una edad aproximada, porque no tiene en cuenta si ya pasó el cumpleaños.`,
+k:`Mostrar el nombre, la fecha de nacimiento y la edad de cada empleado, con el título <code>EDAD</code>.`,p:`<code>YEAR(NOW()) - YEAR(fechnac) AS EDAD</code>`,
+c:CH(l=>{const y=new Date().getFullYear();return l.n===8&&l.h.length===3&&String(l.h[2]).toLowerCase()==='edad'&&l.raw.every((r,i)=>+l.out[i][2]===y-+String(r.fechnac).slice(0,4))},'Deben aparecer las 8 filas con nombre, fechnac y EDAD (el año actual menos el año de nacimiento).')},
+{g:'Funciones de fecha y texto',t:'UPPER y LOWER',setup:EMP,
+h:`<code>UPPER(texto)</code> pasa el texto a mayúsculas y <code>LOWER(texto)</code>, a minúsculas. Solo cambia lo que se muestra, no lo guardado.`,
+k:`Mostrar los nombres de los empleados en minúsculas.`,p:`<code>SELECT LOWER(nombre) FROM empleado;</code>`,
+c:CH(l=>l.n===8&&l.h.length===1&&l.out.every((r,i)=>r[0]===String(l.raw[i].nombre).toLowerCase()),'Deben aparecer los 8 nombres en minúsculas, en una sola columna.')},
+{g:'Agrupar datos',t:'GROUP BY',setup:MAS,
+h:`<code>GROUP BY columna</code> arma <b>grupos</b> con las filas que tienen el mismo valor en esa columna y devuelve una fila por grupo; las funciones agregadas se calculan para cada grupo. Las columnas que se muestran tienen que estar en el GROUP BY o dentro de una función agregada. La base <code>refugio</code> ya está en uso, con la tabla <code>mascotas</code>: id_mascota, nombre, especie (P perro, G gato), sexo (M macho, H hembra), ubicacion, estado (A alta, B baja) y precio.`,
+k:`Mostrar cuántos animales de cada sexo están actualmente en el centro (estado A), con el título <code>TotalxSexo</code>.`,p:`<code>SELECT sexo, COUNT(*) AS TotalxSexo FROM mascotas WHERE estado = 'A' GROUP BY sexo;</code>`,
+c:CH(l=>{const m={};l.out.forEach(r=>m[String(r[0]).toUpperCase()]=r[1]);return l.n===2&&l.h.length===2&&m.H===3&&m.M===4},'Deben aparecer 2 filas, una por sexo: H con 3 y M con 4.')},
+{g:'Agrupar datos',t:'GROUP BY con varias condiciones',setup:MAS,
+h:`El WHERE elige qué filas entran en los grupos, antes de agrupar. Se pueden usar todas las condiciones que hagan falta.`,
+k:`Mostrar cuántos perros de cada sexo están actualmente en el centro, con el título <code>TotalxSexo</code>.`,p:`Dos condiciones: la especie (P) y el estado (A).`,
+c:CH(l=>{const m={};l.out.forEach(r=>m[String(r[0]).toUpperCase()]=r[1]);return l.n===2&&l.h.length===2&&m.H===3&&m.M===2},'Deben aparecer 2 filas: H con 3 y M con 2 (los perros con estado A).')},
+{g:'Agrupar datos',t:'GROUP BY con SUM',setup:MAS,
+h:`Con GROUP BY se puede usar cualquier función agregada: por ejemplo, <code>SUM(precio)</code> suma los precios de cada grupo.`,
+k:`Mostrar el total de precio por especie de las mascotas cuyo estado es A, con el título <code>total</code>.`,p:`<code>SELECT especie, SUM(precio) AS total FROM mascotas WHERE estado = 'A' GROUP BY especie;</code>`,
+c:CH(l=>{const m={};l.out.forEach(r=>m[String(r[0]).toUpperCase()]=+r[1]);return l.n===2&&l.h.length===2&&m.P===5900&&m.G===2700},'Deben aparecer 2 filas: P con 5900 y G con 2700.')},
+{g:'Agrupar datos',t:'HAVING',setup:MAS,
+h:`<code>HAVING condición</code> elige <b>grupos</b> enteros, después de agrupar, y puede usar funciones agregadas. El WHERE, en cambio, elige filas antes de agrupar y no admite funciones agregadas. Orden: <code>SELECT ... FROM ... WHERE ... GROUP BY ... HAVING ... ORDER BY ...</code>.`,
+k:`Mostrar la ubicación que tiene más de dos animales en el centro (estado A) y cuántos tiene, con el título <code>TotalMascotas</code>.`,p:`<code>GROUP BY ubicacion HAVING COUNT(*) &gt; 2</code>`,
+c:CH(l=>/\bhaving\b/i.test(l.sql)&&l.n===1&&l.h.length===2&&+l.out[0][0]===2&&+l.out[0][1]===3,'Debe aparecer una sola fila: la ubicación 2, con 3 animales. Usar HAVING.')},
+{g:'Agrupar datos',t:'HAVING con AVG',setup:MAS,
+h:`En el HAVING se puede usar cualquier función agregada, por ejemplo el promedio: <code>HAVING AVG(precio) &gt; 1300</code>.`,
+k:`Mostrar las especies cuyo precio promedio es mayor a 1300, con el promedio redondeado a 2 decimales y el título <code>PrecioPromedio</code>.`,p:`<code>ROUND(AVG(precio), 2) AS PrecioPromedio</code> ... <code>GROUP BY especie HAVING AVG(precio) &gt; 1300</code>`,
+c:CH(l=>/\bhaving\b/i.test(l.sql)&&l.n===1&&String(l.out[0][0]).toUpperCase()==='G'&&Math.abs(l.out[0][1]-1675)<0.001&&String(l.h[1]).toLowerCase()==='preciopromedio','Debe aparecer una sola fila: G, con PrecioPromedio 1675. Usar HAVING.')},
+{g:'Consultas multitabla',t:'Dos tablas con WHERE',setup:ESC,
+h:`Para mostrar datos de varias tablas se las nombra en el FROM, separadas por coma, y en el WHERE se iguala la clave foránea con la clave primaria. Sin esa condición, MySQL combina cada fila con todas las de la otra tabla (<b>producto cartesiano</b>). Si una columna existe en las dos tablas hay que escribir la tabla adelante, y para escribir menos se usan alias: <code>FROM profesores p, materias m</code>. La base <code>escuela</code> ya está en uso, con <code>materias</code> (ida, asignatura) y <code>profesores</code> (ci, nombre, apellido, idasig).`,
+k:`Mostrar nombre, apellido y asignatura de los profesores, usando las dos tablas en el FROM y la condición en el WHERE.`,p:`<code>WHERE p.idasig = m.ida</code>. Probar primero sin el WHERE para ver el producto cartesiano.`,
+c:CH(l=>l.join.length===1&&l.join[0]==='cross'&&l.n===10&&l.h.length===3,'Deben aparecer los 10 profesores que tienen asignatura, con nombre, apellido y asignatura, usando la coma y el WHERE (sin JOIN).')},
+{g:'Consultas multitabla',t:'Multitabla con condición',setup:ESC,
+h:`A la condición que une las tablas se le pueden sumar otras con AND.`,
+k:`Mostrar nombre, apellido y asignatura de los profesores que dictan Mate.`,p:`<code>WHERE p.idasig = m.ida AND m.asignatura = 'Mate'</code>`,
+c:CH(l=>l.n===3&&l.h.length===3&&l.raw.every(r=>String(r.asignatura).toLowerCase()==='mate'),'Deben aparecer los 3 profesores de Mate, con nombre, apellido y asignatura.')},
+{g:'Consultas multitabla',t:'INNER JOIN',setup:ESC,
+h:`<code>JOIN</code> es otra forma de combinar tablas, más clara: <code>FROM tabla1 INNER JOIN tabla2 ON condición</code>. <b>INNER JOIN</b> devuelve solo las filas que tienen coincidencia en las dos tablas: un profesor sin asignatura no aparece.`,
+k:`Mostrar nombre, apellido y asignatura de los profesores usando INNER JOIN.`,p:`<code>FROM profesores p INNER JOIN materias m ON p.idasig = m.ida</code>`,
+c:CH(l=>l.join.includes('inner')&&l.n===10&&l.h.length===3,'Deben aparecer los 10 profesores que tienen asignatura, usando INNER JOIN.')},
+{g:'Consultas multitabla',t:'LEFT JOIN',setup:ESC,
+h:`<b>LEFT JOIN</b> devuelve todas las filas de la tabla de la izquierda (la primera) y, de la derecha, solo las que coinciden. Si una fila de la izquierda no tiene coincidencia, las columnas de la derecha aparecen en NULL.`,
+k:`Mostrar nombre, apellido y asignatura de <b>todos</b> los profesores, aunque no tengan asignatura.`,p:`<code>FROM profesores p LEFT JOIN materias m ON p.idasig = m.ida</code>. Linda Casa aparece con la asignatura en NULL.`,
+c:CH(l=>l.join.includes('left')&&l.n===11&&l.h.length===3&&l.raw.some(r=>r.asignatura===null),'Deben aparecer los 11 profesores, también Linda Casa con la asignatura en NULL, usando LEFT JOIN.')},
+{g:'Consultas multitabla',t:'RIGHT JOIN',setup:ESC,
+h:`<b>RIGHT JOIN</b> es igual que LEFT JOIN, pero al revés: devuelve todas las filas de la tabla de la derecha (la segunda) y, de la izquierda, solo las que coinciden. Lo que no coincide aparece en NULL.`,
+k:`Mostrar nombre, apellido y asignatura de modo que aparezcan <b>todas</b> las asignaturas, aunque no tengan profesor.`,p:`<code>FROM profesores p RIGHT JOIN materias m ON p.idasig = m.ida</code>. Historia y Taller aparecen con nombre y apellido en NULL.`,
+c:CH(l=>l.join.includes('right')&&l.n===12&&l.h.length===3&&l.raw.filter(r=>r.nombre===null).length===2,'Deben aparecer 12 filas: todas las asignaturas, con Historia y Taller sin profesor (NULL), usando RIGHT JOIN.')}];
 function nav(){const op=new Set([...document.querySelectorAll('#nav details[open]')].map(d=>d.dataset.g));op.add(L[cur].g);const G={};L.forEach((l,i)=>(G[l.g]=G[l.g]||[]).push(i));
 $('#nav').innerHTML=Object.keys(G).map(g=>`<details data-g="${g}"${op.has(g)?' open':''}><summary>${g}<span>${G[g].filter(i=>done.has(i)).length}/${G[g].length}</span></summary>${G[g].map(i=>`<button data-i="${i}" class="${i==cur?'on ':''}${done.has(i)?'dn':''}">${i+1}. ${L[i].t}</button>`).join('')}</details>`).join('')}
 function load(i){cur=i;const l=L[i];S=fresh();run(l.setup,1);$('#ti').textContent=l.t;$('#ex').innerHTML=l.h;$('#tk').innerHTML='<b>Tarea:</b> '+l.k;$('#hn').innerHTML=l.p;$('#ed').value='';$('#con').innerHTML='';$('#msg').className='';$('#nx').hidden=true;out('c','Servidor MySQL simulado. Escribir los comandos y presionar Ejecutar.');nav()}
