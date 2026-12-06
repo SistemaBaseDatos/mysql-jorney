@@ -1,0 +1,9 @@
+name = "mysql-journey"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+assets = { directory = "./public", binding = "ASSETS" }
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mysql-journey"
+database_id = "PEGAR_AQUI_EL_ID"

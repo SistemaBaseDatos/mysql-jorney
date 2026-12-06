@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS students(g TEXT, n TEXT, PRIMARY KEY(g,n));
+CREATE TABLE IF NOT EXISTS results(g TEXT, n TEXT, lesson INT, t INT, att INT, PRIMARY KEY(g,n,lesson));

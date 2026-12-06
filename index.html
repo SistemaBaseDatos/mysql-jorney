@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MySQL Journey</title>
+<style>
+:root{--bg:#f3f7f9;--pn:#fff;--tx:#14232e;--mu:#53677a;--bd:#d6e0e7;--ac:#00618a;--ab:#e2f1f8;--or:#c97800;--ok:#13803b;--er:#c0262d;--tm:#0e1a24;--tt:#d5e3ee;--tg:#7fd1a0;--te:#ff8f8f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b141b;--pn:#121f29;--tx:#e4edf3;--mu:#97aab9;--bd:#243645;--ac:#5cb8e4;--ab:#16303f;--or:#f0b050;--ok:#5fd68a;--er:#ff8a8f;--tm:#070d12;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b141b;--pn:#121f29;--tx:#e4edf3;--mu:#97aab9;--bd:#243645;--ac:#5cb8e4;--ab:#16303f;--or:#f0b050;--ok:#5fd68a;--er:#ff8a8f;--tm:#070d12;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 Georgia,"Times New Roman",serif}
+h1,h2,h3,button,nav,.lbl{font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+nav{background:var(--pn);border-right:1px solid var(--bd);padding:18px 14px}
+nav h1{font-size:18px;margin:0 0 2px;color:var(--ac)}
+.sub{font-size:12px;color:var(--mu);margin-bottom:16px}
+nav h3{font-size:13px;margin:16px 0 6px;color:var(--mu);font-weight:600}
+nav button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--tx);padding:7px 9px;border-radius:7px;font-size:14px;cursor:pointer}
+nav button:hover{background:var(--ab)}
+nav button.on{background:var(--ab);color:var(--ac);font-weight:700}
+nav button.dn::after{content:" ✓";color:var(--ok)}
+main{padding:24px clamp(14px,4vw,40px);max-width:920px;width:100%}
+h2{font-size:24px;margin:0 0 10px}
+.card{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+.task{border-left:4px solid var(--or);background:var(--pn);padding:10px 14px;border-radius:0 8px 8px 0;margin:14px 0}
+code{background:var(--ab);padding:1px 5px;border-radius:4px;font-size:.92em}
+details{color:var(--mu);font-size:14px}
+textarea{width:100%;height:130px;resize:vertical;background:var(--tm);color:var(--tt);border:1px solid var(--bd);border-radius:8px;padding:12px;font:14px/1.5 Consolas,Menlo,monospace}
+textarea:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.bar button{border:1px solid var(--bd);background:var(--pn);color:var(--tx);padding:8px 14px;border-radius:8px;font-size:14px;cursor:pointer}
+.bar .p{background:var(--ac);color:var(--pn);border-color:var(--ac);font-weight:700}
+.bar .v{border-color:var(--or);color:var(--or);font-weight:700}
+#con{background:var(--tm);color:var(--tt);border-radius:8px;padding:12px 14px;min-height:150px;max-height:380px;overflow:auto;font:13.5px/1.45 Consolas,Menlo,monospace}
+#con pre{margin:0 0 10px;white-space:pre}
+.c{color:var(--mu)}.o{color:var(--tg)}.e{color:var(--te)}
+#msg{margin-top:12px;padding:10px 14px;border-radius:8px;display:none;font-family:"Trebuchet MS",system-ui,sans-serif}
+#msg.y{display:block;background:var(--ab);color:var(--ok);border:1px solid var(--ok)}
+#msg.n{display:block;background:var(--ab);color:var(--er);border:1px solid var(--er)}
+#eb textarea{height:90px;margin-top:6px}
+#who{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;z-index:9;padding:20px}#who.on{display:grid}#who .card{max-width:380px;width:100%}#who select{width:100%;padding:9px;margin:6px 0 12px;font-size:15px;background:var(--pn);color:var(--tx);border:1px solid var(--bd);border-radius:8px}
+.note{font-size:12.5px;color:var(--mu);margin-top:8px}
+@media(max-width:800px){.app{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--bd)}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav aria-label="Lecciones"><h1>🐬 MySQL Journey</h1><div class="sub" id="sb">Servidor MySQL simulado</div><div id="nav"></div></nav>
+<main>
+<h2 id="ti"></h2>
+<div class="card"><div id="ex"></div><div class="task" id="tk"></div><details><summary>Pista</summary><div id="hn"></div></details></div>
+<textarea id="ed" spellcheck="false" aria-label="Editor SQL" placeholder="Escribí tus comandos SQL acá. Terminá cada uno con ;"></textarea>
+<div class="bar"><button class="p" id="run">Ejecutar (Ctrl+Enter)</button><button class="v" id="ver">Verificar</button><button id="rst">Reiniciar lección</button><button id="emb">Embeber</button><button id="nx" hidden>Siguiente lección</button></div>
+<div id="con" aria-live="polite"></div>
+<div id="msg" role="status"></div>
+<div id="eb" hidden><div class="note">Copiá este código y pegalo en tu aula virtual o sitio web. Si el sitio donde está alojada esta página no permite iframes, no se va a mostrar.</div><textarea id="ec" readonly aria-label="Código para embeber"></textarea></div>
+<div class="note">Simulador didáctico: cubre CREATE/DROP DATABASE, USE, SHOW, CREATE/DROP TABLE y DESCRIBE, con los mismos mensajes de error que MySQL. Todo ocurre en tu navegador.</div>
+</main>
+</div>
+<div id="who"><div class="card"><h2>¿Quién sos?</h2><label>Grupo<select id="wg"></select></label><label>Nombre<select id="wn"></select></label><div class="bar"><button class="p" id="wgo">Entrar</button></div></div></div>
+<script>
+const $=s=>document.querySelector(s),I='`?([A-Za-z_][\\w$]*)`?';
+const TY='int integer bigint smallint tinyint varchar char text date datetime timestamp time year decimal float double boolean bool'.split(' ');
+let S,cur=0,done=new Set();
+try{done=new Set(JSON.parse(localStorage.getItem('mj-done')||'[]'))}catch(e){}
+const ok=s=>({k:'o',s}),er=(n,st,m)=>({k:'e',s:`ERROR ${n} (${st}): ${m}`});
+const W='Query OK, 0 rows affected, 1 warning (0.00 sec)';
+const syn=st=>er(1064,'42000',`You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '${st.slice(0,30)}' at line 1`);
+const fresh=()=>({dbs:{information_schema:{},mysql:{},performance_schema:{},sys:{}},cur:null});
+function tbl(h,r){const w=h.map((x,i)=>Math.max(x.length,...r.map(q=>String(q[i]).length))),l='+'+w.map(n=>'-'.repeat(n+2)).join('+')+'+',f=q=>'| '+q.map((c,i)=>String(c).padEnd(w[i])).join(' | ')+' |';return[l,f(h),l,...r.map(f),l].join('\n')+`\n${r.length} row${r.length==1?'':'s'} in set (0.00 sec)`}
+function split(s){const o=[];let b='',q=null;s=s.replace(/--.*$/gm,'');for(const c of s){if(q){b+=c;if(c===q)q=null}else if("'\"`".includes(c)){q=c;b+=c}else if(c===';'){o.push(b);b=''}else b+=c}if(b.trim())o.push(b);return o.map(x=>x.trim()).filter(Boolean)}
+function parse(b){const ps=[];let d=0,x='';for(const c of b){if(c==='(')d++;if(c===')')d--;if(c===','&&!d){ps.push(x);x=''}else x+=c}ps.push(x);
+const cols=[],pk=[];
+for(let p of ps){p=p.trim();let m;
+if(m=p.match(/^primary key ?\((.*)\)$/i)){m[1].split(',').forEach(s=>pk.push(s.replace(/[` ]/g,'')));continue}
+if(/^(unique|key|index|foreign key|constraint|check)\b/i.test(p))continue;
+m=p.match(/^`?([A-Za-z_][\w$]*)`? +([a-z]+)(\([^)]*\))?( unsigned)?(.*)$/i);
+if(!m||!TY.includes(m[2].toLowerCase())||(m[2].toLowerCase()==='varchar'&&!m[3]))return{e:0};
+if(cols.some(c=>c.n===m[1]))return{e:er(1060,'42S21',`Duplicate column name '${m[1]}'`)};
+const r=m[5];cols.push({n:m[1],t:(m[2]+(m[3]||'')+(m[4]||'')).toLowerCase().replace(/^integer/,'int'),nn:/not null/i.test(r),ai:/auto_increment/i.test(r),pk:/primary key/i.test(r),uq:/unique/i.test(r),df:(r.match(/default +('[^']*'|[\w.]+)/i)||[])[1]})}
+if(!cols.length)return{e:0};
+for(const n of pk){const c=cols.find(c=>c.n===n);if(!c)return{e:er(1072,'42000',`Key column '${n}' doesn't exist in table`)};c.pk=1}
+if(cols.some(c=>c.ai&&!c.pk&&!c.uq))return{e:er(1075,'42000','Incorrect table definition; there can be only one auto column and it must be defined as a key')};
+return{cols}}
+function ex(st){const u=st.replace(/\s+/g,' ').trim();let m;const nodb=()=>er(1046,'3D000','No database selected'),R=x=>new RegExp(x,'i');
+if(m=u.match(R('^create (?:database|schema)( if not exists)? '+I+'$'))){const n=m[2];
+if(S.dbs[n])return m[1]?ok('Query OK, 1 row affected, 1 warning (0.00 sec)'):er(1007,'HY000',`Can't create database '${n}'; database exists`);
+S.dbs[n]={};return ok('Query OK, 1 row affected (0.01 sec)')}
+if(m=u.match(R('^drop (?:database|schema)( if exists)? '+I+'$'))){const n=m[2];
+if(!S.dbs[n])return m[1]?ok(W):er(1008,'HY000',`Can't drop database '${n}'; database doesn't exist`);
+const k=Object.keys(S.dbs[n]).length;delete S.dbs[n];if(S.cur===n)S.cur=null;return ok(`Query OK, ${k} row${k==1?'':'s'} affected (0.02 sec)`)}
+if(/^show (databases|schemas)$/i.test(u))return ok(tbl(['Database'],Object.keys(S.dbs).sort((a,b)=>a.toLowerCase()<b.toLowerCase()?-1:1).map(x=>[x])));
+if(m=u.match(R('^use '+I+'$'))){if(!S.dbs[m[1]])return er(1049,'42000',`Unknown database '${m[1]}'`);S.cur=m[1];return ok('Database changed')}
+if(/^show tables$/i.test(u)){if(!S.cur)return nodb();const t=Object.keys(S.dbs[S.cur]).sort();return ok(t.length?tbl(['Tables_in_'+S.cur],t.map(x=>[x])):'Empty set (0.00 sec)')}
+if(m=u.match(R('^create table( if not exists)? '+I+' ?\\((.*)\\)[^)]*$'))){if(!S.cur)return nodb();const n=m[2],db=S.dbs[S.cur];
+if(db[n])return m[1]?ok(W):er(1050,'42S01',`Table '${n}' already exists`);
+const t=parse(m[3]);if('e' in t)return t.e||syn(st);db[n]=t.cols;return ok('Query OK, 0 rows affected (0.03 sec)')}
+if(m=u.match(R('^(?:describe|desc) '+I+'$'))){if(!S.cur)return nodb();const c=S.dbs[S.cur][m[1]];
+if(!c)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
+return ok(tbl(['Field','Type','Null','Key','Default','Extra'],c.map(x=>[x.n,x.t,x.pk||x.nn?'NO':'YES',x.pk?'PRI':x.uq?'UNI':'',x.df==null?'NULL':x.df.replace(/'/g,''),x.ai?'auto_increment':''])))}
+if(m=u.match(R('^drop table( if exists)? '+I+'$'))){if(!S.cur)return nodb();const db=S.dbs[S.cur];
+if(!db[m[2]])return m[1]?ok(W):er(1051,'42S02',`Unknown table '${S.cur}.${m[2]}'`);delete db[m[2]];return ok('Query OK, 0 rows affected (0.01 sec)')}
+return syn(st)}
+function out(cls,t){const p=document.createElement('pre');p.className=cls;p.textContent=t;$('#con').appendChild(p);$('#con').scrollTop=1e9}
+function run(sql,quiet){for(const st of split(sql)){const r=ex(st);if(!quiet){out('c','mysql> '+st.replace(/\s+/g,' '));out(r.k,r.s)}}}
+const SB='create database biblioteca; use biblioteca;';
+const L=[
+{g:'Bases de datos',t:'Crear una base de datos',setup:'',
+h:'Una <b>base de datos</b> es el contenedor donde viven las tablas. Se crea con <code>CREATE DATABASE nombre;</code>. Con <code>SHOW DATABASES;</code> ves todas las que existen en el servidor.',
+k:'Creá una base de datos llamada <code>biblioteca</code>.',p:'Si repetís el comando, MySQL responde con el error 1007. Probalo, y después mirá <code>IF NOT EXISTS</code>.',
+c:()=>S.dbs.biblioteca?'':'Todavía no existe la base biblioteca. Revisá el nombre y que hayas ejecutado el comando.'},
+{g:'Bases de datos',t:'Usar una base de datos',setup:'create database biblioteca;',
+h:'Crear una base no alcanza: hay que decirle a MySQL cuál usar. Eso se hace con <code>USE nombre;</code>. Hasta entonces, comandos como <code>SHOW TABLES;</code> fallan con el error 1046 (No database selected). La base <code>biblioteca</code> ya está creada.',
+k:'Seleccioná la base <code>biblioteca</code> y comprobá que no tiene tablas con <code>SHOW TABLES;</code>.',p:'<code>USE biblioteca;</code> responde Database changed.',
+c:()=>S.cur==='biblioteca'?'':'Todavía no hay una base en uso. Ejecutá USE biblioteca;'},
+{g:'Tablas',t:'Crear una tabla',setup:SB,
+h:'<code>CREATE TABLE nombre (columna tipo restricciones, ...);</code> define la estructura. Restricciones frecuentes: <code>PRIMARY KEY</code>, <code>NOT NULL</code>, <code>AUTO_INCREMENT</code>, <code>DEFAULT</code>. Con <code>DESCRIBE nombre;</code> ves el resultado. Ya estás usando <code>biblioteca</code>.',
+k:'Creá la tabla <code>libros</code> con tres columnas: <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>titulo</code> (VARCHAR(100), NOT NULL) y <code>anio</code> (INT).',p:'VARCHAR siempre lleva largo entre paréntesis. Una columna AUTO_INCREMENT tiene que ser clave.',
+c:()=>{const t=(S.dbs.biblioteca||{}).libros;if(!t)return 'No encuentro la tabla libros en biblioteca. ¿Estás usando esa base?';const c=k=>t.find(x=>x.n===k);
+if(t.map(x=>x.n).join()!=='id,titulo,anio')return 'Las columnas deben ser, en este orden: id, titulo, anio.';
+if(c('id').t!=='int'||!c('id').pk||!c('id').ai)return 'id debe ser INT, PRIMARY KEY y AUTO_INCREMENT.';
+if(c('titulo').t!=='varchar(100)'||!c('titulo').nn)return 'titulo debe ser VARCHAR(100) NOT NULL.';
+return c('anio').t==='int'?'':'anio debe ser INT.'}},
+{g:'Borrar',t:'Borrar una tabla',setup:SB+' create table libros(id int primary key); create table autores(id int primary key);',
+h:'<code>DROP TABLE nombre;</code> elimina la tabla y todos sus datos, sin pedir confirmación. Con <code>IF EXISTS</code> evitás el error si la tabla no existe. Ya hay dos tablas en <code>biblioteca</code>.',
+k:'Eliminá la tabla <code>autores</code> y dejá <code>libros</code> intacta.',p:'Antes de borrar, mirá qué hay con <code>SHOW TABLES;</code>.',
+c:()=>{const d=S.dbs.biblioteca||{};return d.autores?'La tabla autores todavía existe.':d.libros?'':'Borraste de más: libros debía quedar.'}},
+{g:'Borrar',t:'Borrar una base de datos',setup:'create database biblioteca; create database tienda; use tienda;',
+h:'<code>DROP DATABASE nombre;</code> elimina la base con todas sus tablas. Si borrás la base que estás usando, te quedás sin base seleccionada. Existen <code>biblioteca</code> y <code>tienda</code>, y estás usando <code>tienda</code>.',
+k:'Eliminá la base <code>tienda</code> sin tocar <code>biblioteca</code>. Después ejecutá <code>SHOW TABLES;</code> y fijate qué error aparece.',p:'El error es el mismo de la lección 2.',
+c:()=>S.dbs.tienda?'La base tienda todavía existe.':S.dbs.biblioteca?'':'Borraste de más: biblioteca debía quedar.'}];
+function nav(){let g='',h='';L.forEach((l,i)=>{if(l.g!==g){g=l.g;h+=`<h3>${g}</h3>`}h+=`<button data-i="${i}" class="${i==cur?'on ':''}${done.has(i)?'dn':''}">${i+1}. ${l.t}</button>`});$('#nav').innerHTML=h}
+function load(i){cur=i;const l=L[i];S=fresh();run(l.setup,1);$('#ti').textContent=l.t;$('#ex').innerHTML=l.h;$('#tk').innerHTML='<b>Tu tarea:</b> '+l.k;$('#hn').innerHTML=l.p;$('#ed').value='';$('#con').innerHTML='';$('#msg').className='';$('#nx').hidden=true;out('c','Servidor MySQL simulado. Escribí tus comandos y presioná Ejecutar.');nav()}
+function save(){if(ME)return;try{localStorage.setItem('mj-done',JSON.stringify([...done]))}catch(e){}}
+$('#run').onclick=()=>{run($('#ed').value)};
+$('#ed').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();run($('#ed').value)}};
+$('#ver').onclick=()=>{const p=L[cur].c(),m=$('#msg');att[cur]=(att[cur]||0)+1;if(p){m.className='n';m.textContent='✘ '+p;return}m.className='y';m.textContent='✔ ¡Correcto! Lección completada.';done.add(cur);save();nav();report();$('#nx').hidden=cur>=L.length-1};
+$('#rst').onclick=()=>load(cur);
+$('#nx').onclick=()=>load(cur+1);
+$('#emb').onclick=()=>{const c='<iframe src="'+location.href.split('#')[0]+'" width="100%" height="900" style="border:0" title="MySQL Journey" loading="lazy"></iframe>',b=$('#eb');b.hidden=!b.hidden;$('#ec').value=c;$('#ec').select();try{navigator.clipboard.writeText(c)}catch(e){}};
+$('#ec').onfocus=e=>e.target.select();
+if(self!==top)$('#emb').hidden=true;
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(b)load(+b.dataset.i)};
+let att={},ME=null,G={};
+const api=(p,o)=>fetch(p,o).then(r=>{if(!r.ok)throw 0;return r.json()});
+function report(){if(ME)api('/api/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({g:ME.g,n:ME.n,lesson:cur,att:att[cur]})}).catch(()=>{})}
+function names(){$('#wn').innerHTML=(G[$('#wg').value]||[]).map(n=>'<option>'+n.replace(/</g,'&lt;')+'</option>').join('')}
+async function enter(g,n){ME={g,n};$('#sb').textContent=n;$('#who').classList.remove('on');try{const r=await api('/api/progress?g='+encodeURIComponent(g)+'&n='+encodeURIComponent(n));done=new Set(r.done);nav()}catch(e){}}
+async function init(){try{G=await api('/api/groups')}catch(e){return}
+if(!Object.keys(G).length)return;
+$('#wg').innerHTML=Object.keys(G).map(g=>'<option>'+g.replace(/</g,'&lt;')+'</option>').join('');names();$('#wg').onchange=names;
+$('#wgo').onclick=()=>enter($('#wg').value,$('#wn').value);$('#who').classList.add('on')}
+load(0);init();
+</script>
+</body>
+</html>
