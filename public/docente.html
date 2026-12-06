@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Panel docente</title>
+<style>:root{color-scheme:light dark}body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;max-width:860px;padding:20px}input,button,textarea{font:inherit;padding:7px 10px;margin:3px 0}textarea{width:100%;height:130px}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border-bottom:1px solid #8886;padding:6px;text-align:left}.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}</style></head><body>
+<h1>Panel docente — MySQL Journey</h1>
+<div class="r"><input id="k" type="password" placeholder="Clave docente"><button id="go">Entrar</button></div>
+<div id="app" hidden>
+<div class="r"><label>Grupo <input id="gn" list="gl"></label><datalist id="gl"></datalist><button id="sh">Ver grupo</button></div>
+<label for="nm">Estudiantes del grupo (un nombre por línea; se puede pegar una columna del Portafolio)</label>
+<textarea id="nm"></textarea>
+<div class="r"><button id="sv">Guardar lista</button><button id="cp">Copiar notas (nombre y %)</button><button id="rs">Borrar resultados del grupo</button><button id="rf">Actualizar</button></div>
+<table><thead><tr><th>Nombre</th><th>Aprobadas</th><th>Nota %</th><th>Intentos</th><th>Última actividad</th></tr></thead><tbody id="tb"></tbody></table>
+</div>
+<script>
+const T=5,$=s=>document.querySelector(s),esc=s=>s.replace(/[&<>]/g,c=>'&#'+c.charCodeAt()+';');let D={};
+const call=(p,o={})=>fetch(p,{...o,headers:{'x-key':$('#k').value,'content-type':'application/json'}}).then(r=>{if(!r.ok)throw 0;return r.json()});
+const rows=()=>D[$('#gn').value]||[],pct=x=>Math.round(Object.keys(x.r).length/T*100);
+async function load(){try{D=await call('/api/t/results')}catch(e){alert('Clave incorrecta o sin conexión');return}
+$('#app').hidden=false;$('#gl').innerHTML=Object.keys(D).map(g=>'<option>'+esc(g)+'</option>').join('');show()}
+function show(){const r=rows();$('#nm').value=r.map(x=>x.n).join('\n');
+$('#tb').innerHTML=r.map(x=>{const k=Object.keys(x.r),at=k.reduce((a,i)=>a+x.r[i].att,0),last=Math.max(0,...k.map(i=>x.r[i].t));
+return'<tr><td>'+esc(x.n)+'</td><td>'+k.length+'/'+T+'</td><td>'+pct(x)+'</td><td>'+at+'</td><td>'+(last?new Date(last).toLocaleString('es-UY'):'')+'</td></tr>'}).join('')}
+$('#go').onclick=load;$('#rf').onclick=load;$('#sh').onclick=show;
+$('#sv').onclick=async()=>{const g=$('#gn').value.trim();if(!g)return alert('Escribí el nombre del grupo');
+await call('/api/t/groups',{method:'PUT',body:JSON.stringify({g,names:$('#nm').value.split('\n').map(s=>s.trim()).filter(Boolean)})});load()};
+$('#cp').onclick=()=>navigator.clipboard.writeText(rows().map(x=>x.n+'\t'+pct(x)).join('\n'));
+$('#rs').onclick=async()=>{if(confirm('¿Borrar todos los resultados de este grupo?')){await call('/api/t/reset',{method:'POST',body:JSON.stringify({g:$('#gn').value})});load()}};
+</script></body></html>
