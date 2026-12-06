@@ -1,1 +1,1 @@
-# mysqlo-jorney
+# mysql-jorney
