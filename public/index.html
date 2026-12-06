@@ -72,19 +72,33 @@ const fresh=()=>({dbs:{information_schema:{},mysql:{},performance_schema:{},sys:
 function tbl(h,r){const w=h.map((x,i)=>Math.max(x.length,...r.map(q=>String(q[i]).length))),l='+'+w.map(n=>'-'.repeat(n+2)).join('+')+'+',f=q=>'| '+q.map((c,i)=>String(c).padEnd(w[i])).join(' | ')+' |';return[l,f(h),l,...r.map(f),l].join('\n')+`\n${r.length} row${r.length==1?'':'s'} in set (0.00 sec)`}
 function split(s){const o=[];let b='',q=null;s=s.replace(/--.*$/gm,'');for(const c of s){if(q){b+=c;if(c===q)q=null}else if("'\"`".includes(c)){q=c;b+=c}else if(c===';'){o.push(b);b=''}else b+=c}if(b.trim())o.push(b);return o.map(x=>x.trim()).filter(Boolean)}
 function parse(b){const ps=[];let d=0,x='';for(const c of b){if(c==='(')d++;if(c===')')d--;if(c===','&&!d){ps.push(x);x=''}else x+=c}ps.push(x);
-const cols=[],pk=[],fk=[];
+const cols=[],pk=[],fk=[],ck=[],uk=[];
 for(let p of ps){p=p.trim();let m;
-if(m=p.match(/^primary key ?\((.*)\)$/i)){m[1].split(',').forEach(s=>pk.push(s.replace(/[` ]/g,'')));continue}
-if(m=p.match(/^(?:constraint +`?\w+`? +)?foreign key ?\(`?(\w+)`?\) ?references +`?(\w+)`? ?\(`?(\w+)`?\)/i)){fk.push({c:m[1],t:m[2],r:m[3]});continue}
+if(m=p.match(/^(?:constraint +`?\w+`? +)?primary key ?\((.*)\)$/i)){m[1].split(',').forEach(s=>pk.push(s.replace(/[` ]/g,'')));continue}
+if(m=p.match(/^(?:constraint +`?(\w+)`? +)?foreign key ?\(`?(\w+)`?\) ?references +`?(\w+)`? ?\(`?(\w+)`?\)(.*)$/i)){fk.push(fkDe(m[1],m[2],m[3],m[4],m[5]));continue}
+if(m=p.match(/^(?:constraint +`?(\w+)`? +)?check ?\((.*)\)$/i)){const c=ckDe(m[1],m[2]);if(!c)return{e:0};ck.push(c);continue}
+if(m=p.match(/^(?:constraint +`?\w+`? +)?unique(?: key| index)?(?: +`?\w+`?)? ?\((.*)\)$/i)){uk.push(m[1].split(',').map(s=>s.replace(/[` ]/g,'')));continue}
 if(/^(unique|key|index|foreign key|constraint|check)\b/i.test(p))continue;
 m=p.match(/^`?([A-Za-z_][\w$]*)`? +([a-z]+)(\([^)]*\))?( unsigned)?(.*)$/i);
 if(!m||!TY.includes(m[2].toLowerCase())||(m[2].toLowerCase()==='varchar'&&!m[3]))return{e:0};
 if(cols.some(c=>c.n===m[1]))return{e:er(1060,'42S21',`Duplicate column name '${m[1]}'`)};
-const r=m[5];cols.push({n:m[1],t:(m[2]+(m[3]||'').replace(/ /g,'')+(m[4]||'')).toLowerCase().replace(/^integer/,'int'),nn:/not null/i.test(r),ai:/auto_increment/i.test(r),pk:/primary key/i.test(r),uq:/unique/i.test(r),df:(r.match(/default +('[^']*'|[\w.]+)/i)||[])[1]})}
+const r=m[5];const cm=r.match(/check ?\((.*)\)/i);if(cm){const c=ckDe(null,cm[1]);if(!c)return{e:0};ck.push(c)}
+cols.push({n:m[1],t:(m[2]+(m[3]||'').replace(/ /g,'')+(m[4]||'')).toLowerCase().replace(/^integer/,'int'),nn:/not null/i.test(r),ai:/auto_increment/i.test(r),pk:/primary key/i.test(r),uq:/unique/i.test(r),df:(r.replace(/check ?\(.*\)/i,'').match(/default +('[^']*'|\(\w+(?:\(\))?\)|[\w.]+(?:\(\))?)/i)||[])[1]})}
 if(!cols.length)return{e:0};
+if(cols.filter(c=>c.pk).length>1||(pk.length&&cols.some(c=>c.pk)))return{e:er(1068,'42000','Multiple primary key defined')};
 for(const n of pk){const c=cols.find(c=>c.n===n);if(!c)return{e:er(1072,'42000',`Key column '${n}' doesn't exist in table`)};c.pk=1}
 if(cols.some(c=>c.ai&&!c.pk&&!c.uq))return{e:er(1075,'42000','Incorrect table definition; there can be only one auto column and it must be defined as a key')};
-cols.fk=fk;return{cols}}
+for(const u of uk){for(const n of u)if(!cols.some(c=>c.n===n))return{e:er(1072,'42000',`Key column '${n}' doesn't exist in table`)};if(u.length===1)cols.find(c=>c.n===u[0]).uq=1}
+cols.fk=fk;cols.ck=ck;cols.uk=uk.filter(u=>u.length>1);return{cols}}
+/* restricciones: clave foránea (con su nombre y sus acciones ON DELETE / ON UPDATE) y CHECK */
+function fkDe(nom,c,t,r,resto){const a=x=>((resto||'').match(new RegExp('on '+x+' +(cascade|set null|set default|restrict|no action)','i'))||[])[1];return{nm:nom||'',c,t,r,od:a('delete')?a('delete').toUpperCase():'',ou:a('update')?a('update').toUpperCase():''}}
+function ckDe(nom,src){const T=lex(src);if(!T)return null;try{const q=P(src,T),e=q.or();if(!q.end())return null;return{nm:nom||'',s:src.trim(),e}}catch(x){return null}}
+// pone nombre a las restricciones sin nombre, como MySQL: tabla_ibfk_1, tabla_chk_1…
+function nombrar(n,t){let i=0,j=0;(t.fk||[]).forEach(f=>{i++;if(!f.nm)f.nm=n+'_ibfk_'+i});(t.ck||[]).forEach(c=>{j++;if(!c.nm)c.nm=n+'_chk_'+j})}
+// una fila cumple los CHECK si ninguno da falso (NULL los cumple)
+function ckFalla(t,r){for(const c of t.ck||[]){const v=evx(c.e,{get:n=>{const k=Object.keys(r).find(x=>x.toLowerCase()===String(n).toLowerCase());return k===undefined?null:r[k]}});if(v===false||v===0)return er(3819,'HY000',`Check constraint '${c.nm}' is violated.`)}return null}
+const hoy=()=>{const d=new Date(),q=x=>String(x).padStart(2,'0');return d.getFullYear()+'-'+q(d.getMonth()+1)+'-'+q(d.getDate())};
+const porDefecto=df=>(df=df==null?df:String(df).replace(/^\((.*)\)$/,'$1'),df==null?null:/^(current_date|curdate)(\(\))?$/i.test(df)?hoy():/^(current_timestamp|now)(\(\))?$/i.test(df)?hoy()+' 00:00:00':(lit(df)??null));
 function ex(st){const u=st.replace(/\s+/g,' ').trim();let m;const nodb=()=>er(1046,'3D000','No database selected'),R=x=>new RegExp(x,'i');
 if(m=u.match(R('^create (?:database|schema)( if not exists)? '+I+'$'))){const n=m[2];
 if(S.dbs[n])return m[1]?ok('Query OK, 1 row affected, 1 warning (0.00 sec)'):er(1007,'HY000',`Can't create database '${n}'; database exists`);
@@ -97,12 +111,12 @@ if(m=u.match(R('^use '+I+'$'))){if(!S.dbs[m[1]])return er(1049,'42000',`Unknown 
 if(/^show tables$/i.test(u)){if(!S.cur)return nodb();const t=Object.keys(S.dbs[S.cur]).sort();return ok(t.length?tbl(['Tables_in_'+S.cur],t.map(x=>[x])):'Empty set (0.00 sec)')}
 if(m=u.match(R('^create table( if not exists)? '+I+' ?\\((.*)\\)[^)]*$'))){if(!S.cur)return nodb();const n=m[2],db=S.dbs[S.cur];
 if(db[n])return m[1]?ok(W):er(1050,'42S01',`Table '${n}' already exists`);
-const t=parse(m[3]);if('e' in t)return t.e||syn(st);for(const f of t.cols.fk){const rt=f.t===n?t.cols:db[f.t];if(!t.cols.some(x=>x.n===f.c))return er(1072,'42000',`Key column '${f.c}' doesn't exist in table`);if(!rt)return er(1824,'HY000',`Failed to open the referenced table '${f.t}'`);if(!rt.some(x=>x.n===f.r))return er(1822,'HY000',`Failed to add the foreign key constraint. Missing index for constraint '${n}_ibfk_1' in the referenced table '${f.t}'`)}t.cols.rows=[];db[n]=t.cols;return ok('Query OK, 0 rows affected (0.03 sec)')}
+const t=parse(m[3]);if('e' in t)return t.e||syn(st);for(const f of t.cols.fk){const rt=f.t===n?t.cols:db[f.t];if(!t.cols.some(x=>x.n===f.c))return er(1072,'42000',`Key column '${f.c}' doesn't exist in table`);if(!rt)return er(1824,'HY000',`Failed to open the referenced table '${f.t}'`);if(!rt.some(x=>x.n===f.r))return er(1822,'HY000',`Failed to add the foreign key constraint. Missing index for constraint '${f.nm||n+'_ibfk_1'}' in the referenced table '${f.t}'`)}nombrar(n,t.cols);t.cols.rows=[];db[n]=t.cols;return ok('Query OK, 0 rows affected (0.03 sec)')}
 if(m=u.match(R('^(?:describe|desc) '+I+'$'))){if(!S.cur)return nodb();const c=S.dbs[S.cur][m[1]];
 if(!c)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
-return ok(tbl(['Field','Type','Null','Key','Default','Extra'],c.map(x=>[x.n,x.t,x.pk||x.nn?'NO':'YES',x.pk?'PRI':x.uq?'UNI':'',x.df==null?'NULL':x.df.replace(/'/g,''),x.ai?'auto_increment':''])))}
+return ok(tbl(['Field','Type','Null','Key','Default','Extra'],c.map(x=>[x.n,x.t,x.pk||x.nn?'NO':'YES',x.pk?'PRI':x.uq?'UNI':(c.fk||[]).some(f=>f.c===x.n)?'MUL':'',x.df==null?'NULL':x.df.replace(/'/g,''),x.ai?'auto_increment':''])))}
 if(m=u.match(R('^drop table( if exists)? '+I+'$'))){if(!S.cur)return nodb();const db=S.dbs[S.cur];
-if(!db[m[2]])return m[1]?ok(W):er(1051,'42S02',`Unknown table '${S.cur}.${m[2]}'`);for(const k in db)if(k!==m[2]&&(db[k].fk||[]).some(f=>f.t===m[2]))return er(3730,'HY000',`Cannot drop table '${m[2]}' referenced by a foreign key constraint '${k}_ibfk_1' on table '${k}'.`);delete db[m[2]];return ok('Query OK, 0 rows affected (0.01 sec)')}
+if(!db[m[2]])return m[1]?ok(W):er(1051,'42S02',`Unknown table '${S.cur}.${m[2]}'`);if(S.fkc!==0)for(const k in db){const f=k!==m[2]&&(db[k].fk||[]).find(f=>f.t===m[2]);if(f)return er(3730,'HY000',`Cannot drop table '${m[2]}' referenced by a foreign key constraint '${f.nm}' on table '${k}'.`)}delete db[m[2]];return ok('Query OK, 0 rows affected (0.01 sec)')}
 if(m=u.match(/^insert into `?(\w+)`? ?(?:\(([^)]*)\))? ?values ?(.*)$/i)){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]];
 if(!t)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
 const nm=m[2]?m[2].split(',').map(s=>s.replace(/[` ]/g,'')):t.map(c=>c.n),bad=nm.find(n=>!t.some(c=>c.n===n));
@@ -113,7 +127,7 @@ const r={},row=add.length+1;
 for(const c of t){const k=nm.indexOf(c.n);let x=k<0?undefined:lit(v[k]);
 if(k>=0&&x===undefined)return syn(st);
 if(c.ai&&(x==null||x===0))x=Math.max(0,...all().map(y=>y[c.n]))+1;
-else if(x===undefined)x=c.df==null?null:(lit(c.df)??null);
+else if(x===undefined)x=porDefecto(c.df);
 if(x===null&&(c.nn||c.pk))return k<0?er(1364,'HY000',`Field '${c.n}' doesn't have a default value`):er(1048,'23000',`Column '${c.n}' cannot be null`);
 if(x!==null){if(/int$/.test(c.t)&&typeof x==='string')return er(1366,'HY000',`Incorrect integer value: '${x}' for column '${c.n}' at row ${row}`);
 const vm=c.t.match(/^varchar\((\d+)\)/);if(vm&&String(x).length>+vm[1])return er(1406,'22001',`Data too long for column '${c.n}' at row ${row}`)}
@@ -121,10 +135,53 @@ r[c.n]=x}
 const pks=t.filter(c=>c.pk);
 if(pks.length&&all().some(y=>pks.every(c=>y[c.n]===r[c.n])))return er(1062,'23000',`Duplicate entry '${pks.map(c=>r[c.n]).join('-')}' for key '${m[1]}.PRIMARY'`);
 for(const c of t)if(c.uq&&!c.pk&&r[c.n]!==null&&all().some(y=>y[c.n]===r[c.n]))return er(1062,'23000',`Duplicate entry '${r[c.n]}' for key '${m[1]}.${c.n}'`);
-for(const f of t.fk||[]){const rt=f.t===m[1]?t:S.dbs[S.cur][f.t];if(r[f.c]!==null&&!(rt&&rt.rows.some(y=>y[f.r]===r[f.c])))return er(1452,'23000',`Cannot add or update a child row: a foreign key constraint fails (${S.cur}.${m[1]}, CONSTRAINT ${m[1]}_ibfk_1 FOREIGN KEY (${f.c}) REFERENCES ${f.t} (${f.r}))`)}
+for(const u of t.uk||[])if(u.every(n=>r[n]!==null)&&all().some(y=>u.every(n=>y[n]===r[n])))return er(1062,'23000',`Duplicate entry '${u.map(n=>r[n]).join('-')}' for key '${m[1]}.${u[0]}'`);
+if(S.fkc!==0)for(const f of t.fk||[]){const rt=f.t===m[1]?t:S.dbs[S.cur][f.t];if(r[f.c]!==null&&!(rt&&rt.rows.some(y=>y[f.r]===r[f.c])))return er(1452,'23000',`Cannot add or update a child row: a foreign key constraint fails (\`${S.cur}\`.\`${m[1]}\`, CONSTRAINT \`${f.nm}\` FOREIGN KEY (\`${f.c}\`) REFERENCES \`${f.t}\` (\`${f.r}\`))`)}
+{const e=ckFalla(t,r);if(e)return e}
 add.push(r)}
 t.rows.push(...add);return ok(`Query OK, ${add.length} row${add.length==1?'':'s'} affected (0.01 sec)`+(add.length>1?`\nRecords: ${add.length}  Duplicates: 0  Warnings: 0`:''))}
 if(/^(select|update)\b/i.test(u)){const T0=lex(st);if(!T0)return syn(st);try{return(/^update/i.test(u)?upd:sel)(P(st,T0))}catch(e){if(e&&e.k)return e;if(e===SYN)return syn(st);throw e}}
+if(m=u.match(/^set (?:@@)?foreign_key_checks ?= ?(0|1)$/i)){S.fkc=+m[1];return ok('Query OK, 0 rows affected (0.00 sec)')}
+if(m=u.match(R('^show create table '+I+'$'))){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]];if(!t)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
+ const L2=t.map(c=>'  `'+c.n+'` '+c.t+(c.nn||c.pk?' NOT NULL':'')+(c.df!=null?' DEFAULT '+c.df:c.nn||c.pk?'':' DEFAULT NULL')+(c.ai?' AUTO_INCREMENT':''));
+ const pks=t.filter(c=>c.pk).map(c=>'`'+c.n+'`');if(pks.length)L2.push('  PRIMARY KEY ('+pks.join(',')+')');
+ t.filter(c=>c.uq&&!c.pk).forEach(c=>L2.push('  UNIQUE KEY `'+c.n+'` (`'+c.n+'`)'));(t.uk||[]).forEach(u=>L2.push('  UNIQUE KEY `'+u[0]+'` ('+u.map(x=>'`'+x+'`').join(',')+')'));
+ (t.fk||[]).forEach(f=>L2.push('  KEY `'+f.c+'` (`'+f.c+'`)'));
+ (t.fk||[]).forEach(f=>L2.push('  CONSTRAINT `'+f.nm+'` FOREIGN KEY (`'+f.c+'`) REFERENCES `'+f.t+'` (`'+f.r+'`)'+(f.od?' ON DELETE '+f.od:'')+(f.ou?' ON UPDATE '+f.ou:'')));
+ (t.ck||[]).forEach(c=>L2.push('  CONSTRAINT `'+c.nm+'` CHECK (('+c.s+'))'));
+ return ok('*************************** 1. row ***************************\n       Table: '+m[1]+'\nCreate Table: CREATE TABLE `'+m[1]+'` (\n'+L2.join(',\n')+'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4\n1 row in set (0.00 sec)')}
+if(m=u.match(R('^alter table '+I+' (?:rename column '+I+' to '+I+'|change(?: column)? '+I+' (.*))$'))){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]];if(!t)return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);
+ const vie=m[2]||m[4],i=t.findIndex(c=>c.n.toLowerCase()===vie.toLowerCase());if(i<0)return er(1054,'42S22',`Unknown column '${vie}' in '${m[1]}'`);
+ let c;if(m[2])c={...t[i],n:m[3]};else{const q=parse(m[5]);if('e' in q||q.cols.length!==1)return q.e||syn(st);c=q.cols[0];if(t[i].pk)c.pk=1}
+ if(t.some((y,k)=>k!==i&&y.n.toLowerCase()===c.n.toLowerCase()))return er(1060,'42S21',`Duplicate column name '${c.n}'`);
+ const o=t[i].n;t[i]=c;t.rows.forEach(r=>{const v=r[o];delete r[o];r[c.n]=v});(t.fk||[]).forEach(f=>{if(f.c===o)f.c=c.n});(t.uk||[]).forEach(u=>u.forEach((x,k)=>{if(x===o)u[k]=c.n}));
+ for(const k in S.dbs[S.cur])(S.dbs[S.cur][k].fk||[]).forEach(f=>{if(f.t===m[1]&&f.r===o)f.r=c.n});
+ return ok('Query OK, 0 rows affected (0.03 sec)\nRecords: 0  Duplicates: 0  Warnings: 0')}
+if((m=u.match(R('^alter table '+I+' (add|drop) (.*)$')))&&/^(add (constraint|primary|unique|foreign|check)|drop (primary|index|key|foreign|check|constraint))\b/i.test(m[2]+' '+m[3])){if(!S.cur)return nodb();
+ const db=S.dbs[S.cur],tn=m[1],t=db[tn],a=m[2].toLowerCase(),x=m[3];if(!t)return er(1146,'42S02',`Table '${S.cur}.${tn}' doesn't exist`);
+ const o2=ok('Query OK, 0 rows affected (0.05 sec)\nRecords: 0  Duplicates: 0  Warnings: 0'),no=k=>er(1091,'42000',`Can't DROP '${k}'; check that column/key exists`);
+ const col=n=>t.find(c=>c.n.toLowerCase()===String(n).replace(/`/g,'').trim().toLowerCase());
+ if(a==='drop'){let q;
+  if(/^primary key$/i.test(x)){if(!t.some(c=>c.pk))return no('PRIMARY');if(t.some(c=>c.ai&&!c.uq))return er(1075,'42000','Incorrect table definition; there can be only one auto column and it must be defined as a key');t.forEach(c=>c.pk=0);return o2}
+  if(q=x.match(/^(?:index|key) `?(\w+)`?$/i)){const c=col(q[1]);if(c&&c.uq&&!c.pk){c.uq=0;return o2}const k=(t.uk||[]).findIndex(u=>u[0].toLowerCase()===q[1].toLowerCase());if(k>=0){t.uk.splice(k,1);return o2}return no(q[1])}
+  if(q=x.match(/^foreign key `?(\w+)`?$/i)){const k=(t.fk||[]).findIndex(f=>f.nm.toLowerCase()===q[1].toLowerCase());if(k<0)return no(q[1]);t.fk.splice(k,1);return o2}
+  if(q=x.match(/^(?:check|constraint) `?(\w+)`?$/i)){let k=(t.ck||[]).findIndex(c=>c.nm.toLowerCase()===q[1].toLowerCase());if(k>=0){t.ck.splice(k,1);return o2}k=(t.fk||[]).findIndex(f=>f.nm.toLowerCase()===q[1].toLowerCase());if(k>=0){t.fk.splice(k,1);return o2}return er(3940,'HY000',`Constraint '${q[1]}' does not exist.`)}
+  return syn(st)}
+ const y=x.replace(/^constraint +`?(\w+)`? +/i,''),nom=(x.match(/^constraint +`?(\w+)`? +/i)||[])[1];let q;
+ if(q=y.match(/^primary key ?\((.*)\)$/i)){if(t.some(c=>c.pk))return er(1068,'42000','Multiple primary key defined');const cs=q[1].split(',').map(col);if(cs.some(c=>!c))return er(1072,'42000',`Key column '${q[1].trim()}' doesn't exist in table`);
+  const vis=new Set();for(const r of t.rows){if(cs.some(c=>r[c.n]===null))return er(1138,'22004','Invalid use of NULL value');const k=cs.map(c=>r[c.n]).join('-');if(vis.has(k))return er(1062,'23000',`Duplicate entry '${k}' for key '${tn}.PRIMARY'`);vis.add(k)}
+  cs.forEach(c=>{c.pk=1;c.nn=1});return o2}
+ if(q=y.match(/^unique(?: key| index)?(?: +`?\w+`?)? ?\((.*)\)$/i)){const cs=q[1].split(',').map(col);if(cs.some(c=>!c))return er(1072,'42000',`Key column '${q[1].trim()}' doesn't exist in table`);
+  const vis=new Set();for(const r of t.rows){if(cs.some(c=>r[c.n]===null))continue;const k=cs.map(c=>r[c.n]).join('-');if(vis.has(k))return er(1062,'23000',`Duplicate entry '${k}' for key '${tn}.${cs[0].n}'`);vis.add(k)}
+  if(cs.length===1)cs[0].uq=1;else(t.uk=t.uk||[]).push(cs.map(c=>c.n));return o2}
+ if(q=y.match(/^foreign key ?\(`?(\w+)`?\) ?references +`?(\w+)`? ?\(`?(\w+)`?\)(.*)$/i)){const c=col(q[1]);if(!c)return er(1072,'42000',`Key column '${q[1]}' doesn't exist in table`);const rt=q[2]===tn?t:db[q[2]];
+  if(!rt)return er(1824,'HY000',`Failed to open the referenced table '${q[2]}'`);if(!rt.some(z=>z.n===q[3]))return er(1822,'HY000',`Failed to add the foreign key constraint. Missing index for constraint in the referenced table '${q[2]}'`);
+  const f=fkDe(nom,c.n,q[2],q[3],q[4]);t.fk=t.fk||[];if(!f.nm){let i=1;while(t.fk.some(z=>z.nm===tn+'_ibfk_'+i))i++;f.nm=tn+'_ibfk_'+i}
+  if(S.fkc!==0&&t.rows.some(r=>r[c.n]!==null&&!rt.rows.some(z=>z[q[3]]===r[c.n])))return er(1452,'23000',`Cannot add or update a child row: a foreign key constraint fails (\`${S.cur}\`.\`#sql-temp\`, CONSTRAINT \`${f.nm}\` FOREIGN KEY (\`${c.n}\`) REFERENCES \`${q[2]}\` (\`${q[3]}\`))`);
+  t.fk.push(f);return o2}
+ if(q=y.match(/^check ?\((.*)\)$/i)){const c=ckDe(nom,q[1]);if(!c)return syn(st);t.ck=t.ck||[];if(!c.nm){let i=1;while(t.ck.some(z=>z.nm===tn+'_chk_'+i))i++;c.nm=tn+'_chk_'+i}
+  const tmp={ck:[c]};for(const r of t.rows){const e=ckFalla(tmp,r);if(e)return e}t.ck.push(c);return o2}
+ return syn(st)}
 if(m=u.match(R('^rename table '+I+' to '+I+'$'))||u.match(R('^alter table '+I+' rename (?:to|as) '+I+'$'))){if(!S.cur)return nodb();const db=S.dbs[S.cur];
 if(!db[m[1]])return er(1146,'42S02',`Table '${S.cur}.${m[1]}' doesn't exist`);if(db[m[2]])return er(1050,'42S01',`Table '${m[2]}' already exists`);db[m[2]]=db[m[1]];delete db[m[1]];return ok('Query OK, 0 rows affected (0.02 sec)')}
 if(m=u.match(R('^alter table '+I+' (add|drop|modify)(?: column)? (.*)$'))){if(!S.cur)return nodb();const t=S.dbs[S.cur][m[1]],a=m[2].toLowerCase(),x=m[3];
@@ -287,10 +344,13 @@ const col=n=>t.find(c=>c.n.toLowerCase()===String(n).toLowerCase());
 for(const[c,e]of sets){if(!col(c))return er(1054,'42S22',`Unknown column '${c}' in 'field list'`);let m=null;walk(e,x=>{if(!m&&!col(x[1]))m=x});if(m)return er(1054,'42S22',`Unknown column '${m[1]}' in 'field list'`)}
 if(wh){let m=null;walk(wh,x=>{if(!m&&!col(x[1]))m=x});if(m)return er(1054,'42S22',`Unknown column '${m[1]}' in 'where clause'`)}
 const g=r=>({get:n=>r[col(n).n]});let hit=0,cam=0;
+const cambios=[];
 for(const r of t.rows){if(wh){const v=evx(wh,g(r));if(!(v===true||(typeof v==='number'&&v!==0)))continue}hit++;
  const nv=sets.map(([c,e])=>[col(c),evx(e,g(r))]);
  for(const[c,v]of nv)if(v===null&&c.nn)return er(1048,'23000',`Column '${c.n}' cannot be null`);
- let ch=false;for(const[c,v]of nv){let x=v;const dm=/^decimal\(\d+,(\d+)\)/.exec(c.t);if(x!==null&&/int/.test(c.t))x=Math.round(+x);else if(x!==null&&dm)x=+(+x).toFixed(+dm[1]);if(r[c.n]!==x){r[c.n]=x;ch=true}}if(ch)cam++}
+ const nr={...r};for(const[c,v]of nv){let x=v;const dm=/^decimal\(\d+,(\d+)\)/.exec(c.t);if(x!==null&&/int/.test(c.t))x=Math.round(+x);else if(x!==null&&dm)x=+(+x).toFixed(+dm[1]);nr[c.n]=x}
+ {const e=ckFalla(t,nr);if(e)return e}cambios.push([r,nr])}
+for(const[r,nr]of cambios){let ch=false;for(const k in nr)if(r[k]!==nr[k]){r[k]=nr[k];ch=true}if(ch)cam++}
 return ok(`Query OK, ${cam} row${cam==1?'':'s'} affected (0.01 sec)\nRows matched: ${hit}  Changed: ${cam}  Warnings: 0`)}
 function out(cls,t){const p=document.createElement('pre');p.className=cls;p.textContent=t;$('#con').appendChild(p);$('#con').scrollTop=1e9}
 function run(sql,quiet){for(const st of split(sql)){const r=ex(st);if(!quiet){out('c','mysql> '+st.replace(/\s+/g,' '));out(r.k,r.s)}}}
@@ -316,7 +376,11 @@ c:()=>S.dbs.biblioteca?'':'Todavía no existe la base biblioteca. Revisar el nom
 h:'Crear una base no alcanza: hay que decirle a MySQL cuál usar. Eso se hace con <code>USE nombre;</code>. Hasta entonces, comandos como <code>SHOW TABLES;</code> fallan con el error 1046 (No database selected). La base <code>biblioteca</code> ya está creada.',
 k:'Seleccionar la base <code>biblioteca</code> y comprobar con <code>SHOW TABLES;</code> que no tiene tablas.',p:'<code>USE biblioteca;</code> responde Database changed.',
 c:()=>S.cur==='biblioteca'?'':'Todavía no hay una base en uso. Ejecutar USE biblioteca;'},
-{g:'Tablas',t:'Crear una tabla',setup:SB,
+{g:'Bases de datos',t:'Borrar una base de datos',setup:'create database biblioteca; create database tienda; use tienda;',
+h:'<code>DROP DATABASE nombre;</code> elimina la base con todas sus tablas. Si se borra la base que está en uso, no queda ninguna base seleccionada. Existen <code>biblioteca</code> y <code>tienda</code>, y la que está en uso es <code>tienda</code>.',
+k:'Eliminar la base <code>tienda</code> sin tocar <code>biblioteca</code>. Después ejecutar <code>SHOW TABLES;</code> y observar qué error aparece.',p:'El error es el mismo de la lección 2.',
+c:()=>S.dbs.tienda?'La base tienda todavía existe.':S.dbs.biblioteca?'':'Se borró de más: biblioteca debía quedar.'},
+{g:'Crear tablas',t:'Crear una tabla',setup:SB,
 h:'<code>CREATE TABLE nombre (columna tipo restricciones, ...);</code> define la estructura. Restricciones frecuentes: <code>PRIMARY KEY</code>, <code>NOT NULL</code>, <code>AUTO_INCREMENT</code>, <code>DEFAULT</code>. Con <code>DESCRIBE nombre;</code> se ve el resultado. La base <code>biblioteca</code> ya está en uso.',
 k:'Crear la tabla <code>libros</code> con tres columnas: <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>titulo</code> (VARCHAR(100), NOT NULL) y <code>anio</code> (INT).',p:'VARCHAR siempre lleva largo entre paréntesis. Una columna AUTO_INCREMENT tiene que ser clave.',
 c:()=>{const t=(S.dbs.biblioteca||{}).libros;if(!t)return 'No se encuentra la tabla libros en biblioteca. ¿Está en uso esa base?';const c=k=>t.find(x=>x.n===k);
@@ -324,15 +388,7 @@ if(t.map(x=>x.n).join()!=='id,titulo,anio')return 'Las columnas deben ser, en es
 if(c('id').t!=='int'||!c('id').pk||!c('id').ai)return 'id debe ser INT, PRIMARY KEY y AUTO_INCREMENT.';
 if(c('titulo').t!=='varchar(100)'||!c('titulo').nn)return 'titulo debe ser VARCHAR(100) NOT NULL.';
 return c('anio').t==='int'?'':'anio debe ser INT.'}},
-{g:'Borrar',t:'Borrar una tabla',setup:SB+' create table libros(id int primary key); create table autores(id int primary key);',
-h:'<code>DROP TABLE nombre;</code> elimina la tabla y todos sus datos, sin pedir confirmación. Con <code>IF EXISTS</code> se evita el error si la tabla no existe. Ya hay dos tablas en <code>biblioteca</code>.',
-k:'Eliminar la tabla <code>autores</code> y dejar <code>libros</code> intacta.',p:'Antes de borrar, conviene ver qué hay con <code>SHOW TABLES;</code>.',
-c:()=>{const d=S.dbs.biblioteca||{};return d.autores?'La tabla autores todavía existe.':d.libros?'':'Se borró de más: libros debía quedar.'}},
-{g:'Borrar',t:'Borrar una base de datos',setup:'create database biblioteca; create database tienda; use tienda;',
-h:'<code>DROP DATABASE nombre;</code> elimina la base con todas sus tablas. Si se borra la base que está en uso, no queda ninguna base seleccionada. Existen <code>biblioteca</code> y <code>tienda</code>, y la que está en uso es <code>tienda</code>.',
-k:'Eliminar la base <code>tienda</code> sin tocar <code>biblioteca</code>. Después ejecutar <code>SHOW TABLES;</code> y observar qué error aparece.',p:'El error es el mismo de la lección 2.',
-c:()=>S.dbs.tienda?'La base tienda todavía existe.':S.dbs.biblioteca?'':'Se borró de más: biblioteca debía quedar.'},
-{g:'Tipos de datos',t:'Elegir tipos de datos',setup:SB,
+{g:'Crear tablas',t:'Elegir tipos de datos',setup:SB,
 h:'Cada columna necesita un <b>tipo de dato</b>. Los más usados: <code>INT</code> (enteros), <code>VARCHAR(n)</code> (texto corto con largo máximo), <code>TEXT</code> (texto largo), <code>DECIMAL(p,s)</code> (números exactos, ideales para dinero: p dígitos en total y s decimales), <code>DATE</code> (fechas) y <code>TINYINT</code> (números chicos, a menudo usado como sí/no). La base <code>biblioteca</code> ya está en uso.',
 k:'Crear la tabla <code>productos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>nombre</code> (VARCHAR(50), NOT NULL), <code>precio</code> (DECIMAL(8,2)) y <code>creado</code> (DATE).',p:'DECIMAL(8,2) guarda hasta 8 dígitos, 2 de ellos decimales. Verificar con <code>DESCRIBE productos;</code>.',
 c:()=>{const t=(S.dbs.biblioteca||{}).productos;if(!t)return 'No se encuentra la tabla productos en biblioteca.';const c=k=>t.find(x=>x.n===k)||{};
@@ -341,6 +397,43 @@ if(c('id').t!=='int'||!c('id').pk||!c('id').ai)return 'id debe ser INT, PRIMARY 
 if(c('nombre').t!=='varchar(50)'||!c('nombre').nn)return 'nombre debe ser VARCHAR(50) NOT NULL.';
 if(c('precio').t!=='decimal(8,2)')return 'precio debe ser DECIMAL(8,2).';
 return c('creado').t==='date'?'':'creado debe ser DATE.'}},
+{g:'Crear tablas',t:'UNIQUE y DEFAULT',setup:SB,
+h:'<code>UNIQUE</code> impide valores repetidos en una columna (por ejemplo, dos socios con el mismo correo) y <code>DEFAULT</code> da un valor cuando no se indica ninguno. A diferencia de la clave primaria, una columna UNIQUE admite nulos salvo que se agregue NOT NULL. El valor por defecto puede ser un literal, <code>NULL</code> o una función, como <code>DEFAULT (CURRENT_DATE)</code> para guardar la fecha del día. UNIQUE también puede escribirse al final, como restricción de tabla: <code>UNIQUE (col1, col2)</code> impide que se repita la combinación.',
+k:'Crear la tabla <code>socios</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>email</code> (VARCHAR(100), NOT NULL, UNIQUE) y <code>activo</code> (TINYINT, DEFAULT 1).',p:'En <code>DESCRIBE socios;</code> la columna email debe mostrar UNI.',
+c:()=>{const t=(S.dbs.biblioteca||{}).socios;if(!t)return 'No se encuentra la tabla socios.';const c=k=>t.find(x=>x.n===k)||{};
+if(t.map(x=>x.n).join()!=='id,email,activo')return 'Las columnas deben ser, en orden: id, email, activo.';
+if(!c('id').pk||!c('id').ai)return 'id debe ser PRIMARY KEY y AUTO_INCREMENT.';
+if(c('email').t!=='varchar(100)'||!c('email').nn||!c('email').uq)return 'email debe ser VARCHAR(100), NOT NULL y UNIQUE.';
+return c('activo').t==='tinyint'&&c('activo').df==='1'?'':'activo debe ser TINYINT con DEFAULT 1.'}},
+{g:'Crear tablas',t:'Restricción CHECK',setup:SB,
+h:'La restricción <code>CHECK (condición)</code> obliga a que cada fila cumpla una condición. Puede escribirse junto a la columna o al final, como restricción de tabla, y también con nombre: <code>CONSTRAINT nombre CHECK (condición)</code>. Si un INSERT o un UPDATE no la cumple, MySQL responde con el error 3819. La base <code>biblioteca</code> ya está en uso.',
+k:'Crear la tabla <code>asignatura</code> con <code>cod_asig</code> (INT, clave primaria, AUTO_INCREMENT), <code>nombre_asig</code> (VARCHAR(40), NOT NULL) y <code>cantHoras</code> (INT), con un CHECK que solo admita de 1 a 8 horas. Después probar <code>INSERT INTO asignatura (nombre_asig, cantHoras) VALUES (\'BD\', 10);</code> y observar el error.',p:'La condición puede escribirse con <code>BETWEEN</code> o con dos comparaciones unidas por <code>AND</code>.',
+c:()=>{const t=(S.dbs.biblioteca||{}).asignatura;if(!t)return 'No se encuentra la tabla asignatura.';const c=k=>t.find(x=>x.n===k)||{};
+if(t.map(x=>x.n).join()!=='cod_asig,nombre_asig,cantHoras')return 'Las columnas deben ser, en orden: cod_asig, nombre_asig, cantHoras.';
+if(!c('cod_asig').pk||!c('cod_asig').ai)return 'cod_asig debe ser PRIMARY KEY y AUTO_INCREMENT.';
+if(c('nombre_asig').t!=='varchar(40)'||!c('nombre_asig').nn)return 'nombre_asig debe ser VARCHAR(40) NOT NULL.';
+if(!(t.ck||[]).length)return 'Falta la restricción CHECK.';const f=v=>!!ckFalla(t,{cod_asig:1,nombre_asig:'x',cantHoras:v});
+return !f(0)||!f(9)?'El CHECK debe rechazar valores menores que 1 o mayores que 8.':f(1)||f(8)?'El CHECK debe admitir de 1 a 8 horas, incluidos 1 y 8.':''}},
+{g:'Crear tablas',t:'Clave primaria compuesta',setup:SB+' create table profesor(ci int primary key, nombre varchar(40)); create table asignatura(cod_asig int primary key, nombre_asig varchar(40));',
+h:'Cuando ninguna columna sola identifica a cada fila, la clave primaria se forma con varias columnas. Se declara al final, como restricción de tabla: <code>PRIMARY KEY (col1, col2)</code>. Así cada valor puede repetirse por separado, pero no la combinación. Por ejemplo, un profesor dicta varias asignaturas y una asignatura la dictan varios profesores. Ya existen <code>profesor</code> y <code>asignatura</code>.',
+k:'Crear la tabla <code>dicta</code> con <code>ci</code> (INT), <code>cod_asig</code> (INT) y <code>horas</code> (INT), con clave primaria compuesta por <code>ci</code> y <code>cod_asig</code>. Después insertar dos veces la fila <code>(1234567, 1, 3)</code> y observar el error 1062.',p:'No se puede escribir PRIMARY KEY en dos columnas por separado: eso declara dos claves primarias y MySQL lo rechaza.',
+c:()=>{const t=(S.dbs.biblioteca||{}).dicta;if(!t)return 'No se encuentra la tabla dicta.';
+if(t.map(x=>x.n).join()!=='ci,cod_asig,horas')return 'Las columnas deben ser, en orden: ci, cod_asig, horas.';
+return t.filter(x=>x.pk).map(x=>x.n).join()==='ci,cod_asig'?'':'La clave primaria debe estar formada por ci y cod_asig.'}},
+{g:'Crear tablas',t:'Claves foráneas',setup:SB+' create table socios(id int primary key auto_increment); create table libros(id int primary key auto_increment);',
+h:'Una <b>clave foránea</b> conecta tablas: <code>FOREIGN KEY (columna) REFERENCES otra_tabla(columna)</code>. La tabla referenciada tiene que existir antes. Gracias a ella, MySQL impide borrar una tabla de la que otra depende (error 3730). Al final de la clave foránea puede indicarse qué hacer cuando se borra o se modifica la fila referenciada: <code>ON DELETE CASCADE</code> (borrar también las filas que dependen de ella), <code>ON DELETE SET NULL</code> (dejarlas en NULL), <code>ON UPDATE CASCADE</code> (actualizarlas). Sin esas cláusulas, MySQL impide el cambio. Ya existen <code>socios</code> y <code>libros</code>, cada una con su <code>id</code>.',
+k:'Crear <code>prestamos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>socio_id</code> (INT) y <code>libro_id</code> (INT), con claves foráneas hacia <code>socios(id)</code> y <code>libros(id)</code>. La clave hacia socios debe llevar <code>ON DELETE CASCADE</code>. Después probar <code>DROP TABLE socios;</code> y observar el error.',p:'Escribir las dos <code>FOREIGN KEY</code> dentro de los paréntesis, separadas por comas, después de las columnas.',
+c:()=>{const t=(S.dbs.biblioteca||{}).prestamos;if(!t)return 'No se encuentra la tabla prestamos.';
+if(t.map(x=>x.n).join()!=='id,socio_id,libro_id')return 'Las columnas deben ser, en orden: id, socio_id, libro_id.';
+return (t.fk||[]).map(x=>x.c+'>'+x.t+'.'+x.r).sort().join()==='libro_id>libros.id,socio_id>socios.id'?((t.fk.find(x=>x.c==='socio_id')||{}).od==='CASCADE'?'':'La clave foránea de socio_id debe llevar ON DELETE CASCADE.'):'Faltan las claves foráneas: socio_id hacia socios(id) y libro_id hacia libros(id).'}},
+{g:'Borrar tablas',t:'Borrar una tabla',setup:SB+' create table libros(id int primary key); create table autores(id int primary key);',
+h:'<code>DROP TABLE nombre;</code> elimina la tabla y todos sus datos, sin pedir confirmación. Con <code>IF EXISTS</code> se evita el error si la tabla no existe. Ya hay dos tablas en <code>biblioteca</code>.',
+k:'Eliminar la tabla <code>autores</code> y dejar <code>libros</code> intacta.',p:'Antes de borrar, conviene ver qué hay con <code>SHOW TABLES;</code>.',
+c:()=>{const d=S.dbs.biblioteca||{};return d.autores?'La tabla autores todavía existe.':d.libros?'':'Se borró de más: libros debía quedar.'}},
+{g:'Borrar tablas',t:'Borrar una tabla referenciada',setup:SB+' create table socios(id int primary key); create table prestamos(id int primary key, socio_id int, foreign key (socio_id) references socios(id));',
+h:'Una tabla referenciada por una clave foránea no se puede borrar: MySQL responde con el error 3730. Una opción es borrar antes la tabla que la referencia. Otra es desactivar por un momento la verificación con <code>SET FOREIGN_KEY_CHECKS = 0;</code>, borrar y volver a activarla con <code>SET FOREIGN_KEY_CHECKS = 1;</code>. Conviene usarlo con cuidado: mientras vale 0, MySQL no controla las claves foráneas. <code>prestamos</code> tiene una clave foránea hacia <code>socios</code>.',
+k:'Probar <code>DROP TABLE socios;</code> y leer el error. Después borrar <code>socios</code> desactivando la verificación, sin borrar <code>prestamos</code>, y dejar la verificación activada al terminar.',p:'Son tres comandos: desactivar, borrar y volver a activar.',
+c:()=>{const d=S.dbs.biblioteca||{};return d.socios?'La tabla socios todavía existe.':!d.prestamos?'La tabla prestamos debía quedar.':S.fkc===0?'Falta volver a activar la verificación con SET FOREIGN_KEY_CHECKS = 1;':''}},
 {g:'Modificar tablas',t:'ALTER TABLE: agregar columna',setup:SB+' create table libros(id int primary key, titulo varchar(100), anio int);',
 h:'<code>ALTER TABLE</code> cambia una tabla que ya existe sin borrarla. Para agregar una columna: <code>ALTER TABLE tabla ADD COLUMN nombre tipo;</code>. La columna nueva queda al final. La tabla <code>libros</code> ya existe con id, titulo y anio.',
 k:'Agregar a <code>libros</code> una columna <code>isbn</code> de tipo VARCHAR(13).',p:'Ver el resultado con <code>DESCRIBE libros;</code>. Si se repite el comando aparece el error 1060.',
@@ -353,24 +446,36 @@ c:()=>{const c=((S.dbs.biblioteca||{}).libros||[]).find(x=>x.n==='titulo');retur
 h:'<code>ALTER TABLE tabla DROP COLUMN nombre;</code> elimina una columna con todos sus datos. Si la columna no existe, MySQL responde con el error 1091. La tabla <code>libros</code> tiene id, titulo y anio.',
 k:'Eliminar la columna <code>anio</code> de <code>libros</code>.',p:'Comprobarlo con <code>DESCRIBE libros;</code>.',
 c:()=>{const t=(S.dbs.biblioteca||{}).libros;return!t?'La tabla libros no existe.':t.some(x=>x.n==='anio')?'La columna anio todavía existe.':t.map(x=>x.n).join()==='id,titulo'?'':'Deben quedar las columnas id y titulo.'}},
+{g:'Modificar tablas',t:'Renombrar una columna',setup:SB+' create table libros(id int primary key, titulo varchar(100), anio int);',
+h:'Hay dos formas de cambiar el nombre de una columna. <code>ALTER TABLE tabla RENAME COLUMN viejo TO nuevo;</code> conserva la definición. <code>ALTER TABLE tabla CHANGE COLUMN viejo nuevo tipo restricciones;</code> permite además cambiar el tipo, pero exige escribir la definición completa. La tabla <code>libros</code> tiene id, titulo y anio.',
+k:'Cambiar el nombre de la columna <code>anio</code> por <code>anio_pub</code>, sin cambiar su tipo.',p:'Comprobarlo con <code>DESCRIBE libros;</code>.',
+c:()=>{const t=(S.dbs.biblioteca||{}).libros;if(!t)return 'La tabla libros no existe.';if(t.some(x=>x.n==='anio'))return 'La columna anio todavía tiene su nombre original.';
+const c=t.find(x=>x.n==='anio_pub');return!c?'No se encuentra la columna anio_pub.':c.t!=='int'?'anio_pub debe seguir siendo INT.':t.map(x=>x.n).join()==='id,titulo,anio_pub'?'':'Deben quedar las columnas id, titulo y anio_pub.'}},
+{g:'Modificar tablas',t:'Agregar PRIMARY KEY y UNIQUE',setup:SB+' create table profesor(ci int, nombre varchar(40), email varchar(80));',
+h:'Las restricciones también pueden agregarse a una tabla que ya existe: <code>ALTER TABLE tabla ADD PRIMARY KEY (columna);</code> y <code>ALTER TABLE tabla ADD UNIQUE (columna);</code>. Si los datos que ya están en la tabla no cumplen la restricción (por ejemplo, hay valores repetidos), MySQL no la agrega. La tabla <code>profesor</code> se creó sin restricciones.',
+k:'Agregar la clave primaria en <code>ci</code> y la restricción UNIQUE en <code>email</code>.',p:'Son dos ALTER TABLE. En <code>DESCRIBE profesor;</code> deben aparecer PRI y UNI.',
+c:()=>{const t=(S.dbs.biblioteca||{}).profesor;if(!t)return 'La tabla profesor no existe.';const c=k=>t.find(x=>x.n===k)||{};
+return t.filter(x=>x.pk).map(x=>x.n).join()!=='ci'?'La clave primaria debe ser ci.':c('email').uq?'':'Falta la restricción UNIQUE en email.'}},
+{g:'Modificar tablas',t:'Agregar FOREIGN KEY y CHECK',setup:SB+' create table profesor(ci int primary key, nombre varchar(40)); create table dicta(ci int, cod_asig int, horas int);',
+h:'<code>ALTER TABLE tabla ADD FOREIGN KEY (columna) REFERENCES otra(columna);</code> agrega una clave foránea y <code>ALTER TABLE tabla ADD CHECK (condición);</code> agrega un control. Con <code>ADD CONSTRAINT nombre ...</code> se le da nombre a la restricción; si no se indica, MySQL elige uno, como <code>dicta_ibfk_1</code> o <code>dicta_chk_1</code>.',
+k:'En la tabla <code>dicta</code>, agregar una clave foránea de <code>ci</code> hacia <code>profesor(ci)</code> y un CHECK para que <code>horas</code> sea menor que 5.',p:'Son dos ALTER TABLE. Con <code>SHOW CREATE TABLE dicta;</code> se ven las restricciones y sus nombres.',
+c:()=>{const t=(S.dbs.biblioteca||{}).dicta;if(!t)return 'La tabla dicta no existe.';
+if(!(t.fk||[]).some(f=>f.c==='ci'&&f.t==='profesor'&&f.r==='ci'))return 'Falta la clave foránea de ci hacia profesor(ci).';
+if(!(t.ck||[]).length)return 'Falta el CHECK sobre horas.';const f=v=>!!ckFalla(t,{ci:1,cod_asig:1,horas:v});
+return f(4)?'El CHECK debe admitir 4 horas.':f(5)?'':'El CHECK debe rechazar 5 horas o más.'}},
+{g:'Modificar tablas',t:'Eliminar PRIMARY KEY y UNIQUE',setup:SB+' create table profesor(ci int primary key, nombre varchar(40), email varchar(80) unique);',
+h:'<code>ALTER TABLE tabla DROP PRIMARY KEY;</code> quita la clave primaria; no hace falta nombrarla porque cada tabla tiene una sola. Una restricción UNIQUE se guarda como un índice, por eso se quita con <code>ALTER TABLE tabla DROP INDEX nombre;</code>. Si no se le dio nombre, el índice se llama igual que la columna. Las columnas y sus datos se mantienen.',
+k:'Quitar la clave primaria de <code>profesor</code> y la restricción UNIQUE de <code>email</code>.',p:'En <code>DESCRIBE profesor;</code> la columna Key debe quedar vacía.',
+c:()=>{const t=(S.dbs.biblioteca||{}).profesor;if(!t)return 'La tabla profesor no existe.';
+return t.length!==3?'Las columnas deben mantenerse.':t.some(x=>x.pk)?'La clave primaria todavía existe.':t.some(x=>x.uq)?'La restricción UNIQUE de email todavía existe.':''}},
+{g:'Modificar tablas',t:'Eliminar una FOREIGN KEY',setup:SB+' create table profesor(ci int primary key, nombre varchar(40)); create table dicta(ci int, cod_asig int, horas int check (horas < 5), foreign key (ci) references profesor(ci));',
+h:'Para quitar una clave foránea hace falta su <b>nombre</b>. Si no se le puso uno al crearla, MySQL lo generó. <code>SHOW CREATE TABLE tabla;</code> muestra la definición completa de la tabla, con los nombres de las restricciones (las líneas CONSTRAINT). Con el nombre: <code>ALTER TABLE tabla DROP FOREIGN KEY nombre;</code>.',
+k:'Averiguar el nombre de la clave foránea de <code>dicta</code> y eliminarla, sin quitar el CHECK.',p:'El nombre aparece después de CONSTRAINT, entre comillas invertidas, y no lleva esas comillas al escribirlo.',
+c:()=>{const t=(S.dbs.biblioteca||{}).dicta;if(!t)return 'La tabla dicta no existe.';return(t.fk||[]).length?'La clave foránea todavía existe.':(t.ck||[]).length?'':'El CHECK debía quedar.'}},
 {g:'Modificar tablas',t:'Renombrar una tabla',setup:SB+' create table libros(id int primary key, titulo varchar(100), anio int);',
 h:'Para cambiar el nombre de una tabla: <code>RENAME TABLE viejo TO nuevo;</code> (o <code>ALTER TABLE viejo RENAME TO nuevo;</code>). Si el nombre nuevo ya existe, MySQL responde con el error 1050.',
 k:'Renombrar la tabla <code>libros</code> como <code>obras</code>.',p:'Comprobarlo con <code>SHOW TABLES;</code>.',
 c:()=>{const d=S.dbs.biblioteca||{};return d.libros?'La tabla libros todavía tiene su nombre original.':d.obras?'':'No se encuentra la tabla obras.'}},
-{g:'Claves',t:'UNIQUE y DEFAULT',setup:SB,
-h:'<code>UNIQUE</code> impide valores repetidos en una columna (por ejemplo, dos socios con el mismo correo) y <code>DEFAULT</code> da un valor cuando no se indica ninguno. A diferencia de la clave primaria, una columna UNIQUE admite nulos salvo que se agregue NOT NULL.',
-k:'Crear la tabla <code>socios</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>email</code> (VARCHAR(100), NOT NULL, UNIQUE) y <code>activo</code> (TINYINT, DEFAULT 1).',p:'En <code>DESCRIBE socios;</code> la columna email debe mostrar UNI.',
-c:()=>{const t=(S.dbs.biblioteca||{}).socios;if(!t)return 'No se encuentra la tabla socios.';const c=k=>t.find(x=>x.n===k)||{};
-if(t.map(x=>x.n).join()!=='id,email,activo')return 'Las columnas deben ser, en orden: id, email, activo.';
-if(!c('id').pk||!c('id').ai)return 'id debe ser PRIMARY KEY y AUTO_INCREMENT.';
-if(c('email').t!=='varchar(100)'||!c('email').nn||!c('email').uq)return 'email debe ser VARCHAR(100), NOT NULL y UNIQUE.';
-return c('activo').t==='tinyint'&&c('activo').df==='1'?'':'activo debe ser TINYINT con DEFAULT 1.'}},
-{g:'Claves',t:'Claves foráneas',setup:SB+' create table socios(id int primary key auto_increment); create table libros(id int primary key auto_increment);',
-h:'Una <b>clave foránea</b> conecta tablas: <code>FOREIGN KEY (columna) REFERENCES otra_tabla(columna)</code>. La tabla referenciada tiene que existir antes. Gracias a ella, MySQL impide borrar una tabla de la que otra depende (error 3730). Ya existen <code>socios</code> y <code>libros</code>, cada una con su <code>id</code>.',
-k:'Crear <code>prestamos</code> con <code>id</code> (INT, clave primaria, AUTO_INCREMENT), <code>socio_id</code> (INT) y <code>libro_id</code> (INT), con claves foráneas hacia <code>socios(id)</code> y <code>libros(id)</code>. Después probar <code>DROP TABLE socios;</code> y observar el error.',p:'Escribir las dos <code>FOREIGN KEY</code> dentro de los paréntesis, separadas por comas, después de las columnas.',
-c:()=>{const t=(S.dbs.biblioteca||{}).prestamos;if(!t)return 'No se encuentra la tabla prestamos.';
-if(t.map(x=>x.n).join()!=='id,socio_id,libro_id')return 'Las columnas deben ser, en orden: id, socio_id, libro_id.';
-return (t.fk||[]).map(x=>x.c+'>'+x.t+'.'+x.r).sort().join()==='libro_id>libros.id,socio_id>socios.id'?'':'Faltan las claves foráneas: socio_id hacia socios(id) y libro_id hacia libros(id).'}},
 {g:'Insertar datos',t:'INSERT: sin lista de columnas',setup:DB0+T1,
 h:`<code>INSERT INTO tabla VALUES (valor1, valor2, ...);</code> inserta una fila con un valor para cada columna, en el mismo orden del <code>CREATE TABLE</code>. El texto va entre comillas simples. En una columna <code>AUTO_INCREMENT</code> se escribe <code>0</code> y MySQL asigna el número que corresponde. La base en uso es <code>instituto</code>, con las tablas asignatura, profesor y alumno, todavía vacías.`,
 k:`Insertar en <code>asignatura</code> las materias <code>Mate</code> y <code>BD</code>, usando <code>0</code> como código.`,p:`Cada fila va entre paréntesis y las filas se separan con coma. Verificar con <code>SELECT * FROM asignatura;</code>. Si se repite un código ya usado, MySQL responde con el error 1062 (clave primaria duplicada).`,
