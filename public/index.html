@@ -343,11 +343,14 @@ $('#ec').onfocus=e=>e.target.select();
 if(self!==top)$('#emb').hidden=true;
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)load(+b.dataset.i)};
 let att={},ME=null,G={};
+/* Desde la Carpeta de recursos el link trae ?grupo=…&nombre=…: se entra directo, sin elegir el nombre otra vez */
+const QP=new URLSearchParams(location.search),PN=(QP.get('nombre')||'').replace(/\s+/g,' ').trim(),PG=(QP.get('grupo')||'Carpeta de recursos').replace(/\s+/g,' ').trim();
 const api=(p,o)=>fetch(p,o).then(r=>{if(!r.ok)throw 0;return r.json()});
-function report(){if(ME)api('/api/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({g:ME.g,n:ME.n,lesson:cur,att:att[cur]})}).catch(()=>{})}
+function report(){if(ME)api('/api/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({g:ME.g,n:ME.n,lesson:cur,att:att[cur],ext:PN?1:0})}).catch(()=>{})}
 function names(){$('#wn').innerHTML=(G[$('#wg').value]||[]).map(n=>'<option>'+n.replace(/</g,'&lt;')+'</option>').join('')}
 async function enter(g,n){ME={g,n};$('#sb').textContent=n;$('#who').classList.remove('on');try{const r=await api('/api/progress?g='+encodeURIComponent(g)+'&n='+encodeURIComponent(n));done=new Set(r.done);nav()}catch(e){}}
-async function init(){try{G=await api('/api/groups')}catch(e){return}
+async function init(){if(PN)return enter(PG,PN);
+try{G=await api('/api/groups')}catch(e){return}
 if(!Object.keys(G).length)return;
 $('#wg').innerHTML=Object.keys(G).map(g=>'<option>'+g.replace(/</g,'&lt;')+'</option>').join('');names();$('#wg').onchange=names;
 $('#wgo').onclick=()=>enter($('#wg').value,$('#wn').value);$('#who').classList.add('on')}

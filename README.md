@@ -40,4 +40,9 @@ npx wrangler secret put TEACHER_KEY
 
 ## Usarlo desde la Carpeta de recursos
 
-La página se deja mostrar dentro de otra (también en modo bloqueado), así que en la Carpeta se agrega como material con el link de arriba y se asigna a una página. El avance de cada estudiante se ve en el panel docente de MySQL Journey.
+MySQL Journey es una herramienta aparte; en la Carpeta se agrega como **material** (en el cuaderno de Base de Datos), con la dirección `https://mysql-journey.profe-eliza17.workers.dev/` y, en **🔌 Herramienta con registro**:
+
+- **Pasarle el grupo y el nombre del estudiante:** la Carpeta abre `…/?grupo=<grupo>&nombre=<nombre>` y MySQL Journey entra directo con ese nombre, sin la ventana de elegir. Si el estudiante no estaba en sus listas, se anota solo (por eso no hace falta cargar las listas en el panel docente cuando se usa desde la Carpeta). Abierta suelta, sin esos datos, sigue preguntando el nombre como siempre.
+- **Dirección de las calificaciones:** `https://mysql-journey.profe-eliza17.workers.dev/api/carpeta/resultados`, con la **clave** del panel docente (`TEACHER_KEY`).
+
+`/api/carpeta/resultados` devuelve una nota sobre 10 por **grupo de lecciones** (el campo `g` de cada lección: Bases de datos, Tablas, Claves, SELECT y condiciones…): las aprobadas de ese grupo sobre las que tiene, llevadas a 10 (mínimo 1). Quien no aprobó ninguna de un grupo no tiene nota ahí. Los grupos se leen solos de la lista `L` de `public/index.html`, así que al agregar lecciones no hay que tocar el Worker. Responde con CORS solo en esa dirección, y siempre pide la clave en el encabezado `x-key`.
