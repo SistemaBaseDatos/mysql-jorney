@@ -6,4 +6,4 @@ assets = { directory = "./public", binding = "ASSETS" }
 [[d1_databases]]
 binding = "DB"
 database_name = "mysql-journey"
-database_id = "PEGAR_AQUI_EL_ID"
+database_id = "d9f6ddc0-75b4-47fe-87b4-0612453a9d8f"
