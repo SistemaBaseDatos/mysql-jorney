@@ -9,9 +9,11 @@ const CORS={'access-control-allow-origin':'*','access-control-allow-headers':'x-
 let LEC=null;
 async function lecciones(env,req){
   if(LEC)return LEC;
-  const html=await(await env.ASSETS.fetch(new Request(new URL('/index.html',req.url)))).text();
-  LEC=[...html.matchAll(/\{g:'([^']+)',t:'([^']+)'/g)].map(m=>({g:m[1],t:m[2]}));
-  return LEC;
+  // la página puede servirse como «/» (Cloudflare redirige /index.html → /)
+  let html='';for(const ruta of['/','/index.html']){const r=await env.ASSETS.fetch(new Request(new URL(ruta,req.url)));if(r.ok){html=await r.text();if(html.includes("{g:'"))break}}
+  const L=[...html.matchAll(/\{g:'([^']+)',t:'([^']+)'/g)].map(m=>({g:m[1],t:m[2]}));
+  if(L.length)LEC=L;   // si no se pudo leer, se vuelve a intentar en el próximo pedido
+  return L;
 }
 
 export default{async fetch(req,env){
@@ -53,5 +55,5 @@ if(p.startsWith('/api/t/')){
  if(p==='/api/t/groups'&&req.method==='PUT'){const b=await req.json();
   await db.batch([db.prepare('DELETE FROM students WHERE g=?').bind(b.g),...b.names.map(n=>db.prepare('INSERT OR IGNORE INTO students VALUES(?,?)').bind(b.g,n))]);return J({ok:1})}
  if(p==='/api/t/reset'&&req.method==='POST'){const b=await req.json();await db.prepare('DELETE FROM results WHERE g=?').bind(b.g).run();return J({ok:1})}}
-}catch(e){return J({e:'error'},500)}
+}catch(e){return J({e:'error',detalle:String(e&&e.message||e).slice(0,200)},500,p.startsWith('/api/carpeta/')?CORS:{})}
 return J({e:'no'},404)}}
