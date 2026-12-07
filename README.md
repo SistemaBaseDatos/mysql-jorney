@@ -40,7 +40,7 @@ El simulador respeta `only_full_group_by` de MySQL 8 (errores 1055 y 1140), da e
 1. En el panel docente se cargan los grupos y sus estudiantes (un nombre por línea).
 2. Al abrir la aplicación, si hay grupos cargados, cada estudiante elige su grupo y su nombre. Si no hay grupos, se usa sin registro y el avance queda solo en ese navegador.
 3. Cada lección aprobada se guarda en D1 (`results`: grupo, nombre, número de lección, fecha e intentos).
-4. El panel docente muestra cuántas aprobó cada uno, el porcentaje, los intentos y la última actividad.
+4. El panel docente muestra cuántas aprobó cada uno, el porcentaje, la nota sobre 10, los errores (veces que tocó «Verificar» sin que estuviera bien, antes de aprobar) y la última actividad. Con **Evaluar** se elige qué lecciones cuentan para la nota: todas, un grupo de lecciones (Bases de datos, Crear tablas…) o un tramo «de la … a la …». «Copiar notas» copia nombre, porcentaje y nota del tramo elegido.
 
 ## Puesta en marcha (una sola vez)
 
